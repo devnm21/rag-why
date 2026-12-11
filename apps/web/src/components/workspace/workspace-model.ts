@@ -1,31 +1,40 @@
-import { assertNever } from "@rag/shared";
+import {
+  assertNever,
+  type DocumentSummary,
+  type DocumentVersionStatus,
+  type IngestStage,
+  type UploadPreflightResponse,
+} from "@rag/shared";
 
 export type ReadyBriefContent = {
   docType: string | null;
   effectiveDate: string | null;
-  pageLabel: string | null;
   summary: string;
   starterQuestions: readonly string[];
 };
 
+export type DocumentLifecycle = "preparing" | "ready" | "failed";
+
 export type WorkspaceDocument = {
   id: string;
   name: string;
-  /** Active version only, for example "v2". */
-  versionLabel: string;
-  /** How many versions exist. Display only. */
-  versionCount: number;
+  /** Active version only, for example "v2". Null when the active version is not ready. */
+  versionLabel: string | null;
   /** Present only for the active ready version. Null hides the brief card and the scope checkbox. */
   brief: ReadyBriefContent | null;
+  lifecycle: DocumentLifecycle;
+  latestVersionId: string | null;
+  latestVersionNumber: number | null;
+  retryable: boolean;
+  failureMessage: string | null;
 };
 
 export type WorkspaceShellProps = {
   email: string | null;
   initialTheme: "light" | "dark";
-  documents: readonly WorkspaceDocument[];
 };
 
-export type OpenSurface = "none" | "vault" | "scope" | "brief";
+export type OpenSurface = "none" | "vault" | "scope" | "brief" | "delete";
 
 export type WorkspaceState = {
   searchQuery: string;
@@ -51,6 +60,13 @@ export type WorkspaceAction =
   | { type: "close-surface" }
   | { type: "inspect-document"; documentId: string }
   | { type: "inspect-brief"; documentId: string }
+  | { type: "delete-document"; documentId: string }
+  | { type: "document-removed"; documentId: string }
+  | {
+      type: "documents-synced";
+      presentIds: readonly string[];
+      askableIds: readonly string[];
+    }
   | { type: "draft-changed"; draft: string }
   | { type: "starter-question-selected"; documentId: string; question: string }
   | { type: "toggle-document-selected"; documentId: string }
@@ -76,6 +92,37 @@ export function workspaceReducer(
         inspectedDocumentId: action.documentId,
         openSurface: "brief",
       };
+    case "delete-document":
+      return { ...state, inspectedDocumentId: action.documentId, openSurface: "delete" };
+    case "document-removed": {
+      const wasInspected = state.inspectedDocumentId === action.documentId;
+      return {
+        ...state,
+        selectedDocumentIds: state.selectedDocumentIds.filter(
+          (id) => id !== action.documentId,
+        ),
+        inspectedDocumentId: wasInspected ? null : state.inspectedDocumentId,
+        openSurface:
+          wasInspected && state.openSurface === "brief"
+            ? "none"
+            : state.openSurface === "delete"
+              ? "none"
+              : state.openSurface,
+      };
+    }
+    case "documents-synced": {
+      const askable = new Set(action.askableIds);
+      const present = new Set(action.presentIds);
+      const inspectedGone =
+        state.inspectedDocumentId !== null && !present.has(state.inspectedDocumentId);
+      return {
+        ...state,
+        selectedDocumentIds: state.selectedDocumentIds.filter((id) => askable.has(id)),
+        inspectedDocumentId: inspectedGone ? null : state.inspectedDocumentId,
+        openSurface:
+          inspectedGone && state.openSurface === "brief" ? "none" : state.openSurface,
+      };
+    }
     case "draft-changed":
       return { ...state, draft: action.draft };
     case "starter-question-selected":
@@ -114,23 +161,253 @@ export function filterDocumentsBySearch(
   );
 }
 
+export function isAskable(document: WorkspaceDocument): boolean {
+  return document.brief !== null;
+}
+
 export function readyDocuments(
   documents: readonly WorkspaceDocument[],
 ): readonly WorkspaceDocument[] {
-  return documents.filter((document) => document.brief !== null);
+  return documents.filter(isAskable);
 }
 
 export function formatScopeLabel(
   documents: readonly WorkspaceDocument[],
   selectedDocumentIds: readonly string[],
 ): { text: string; countLabel: string | null } {
+  const askable = readyDocuments(documents);
   const selected = new Set(selectedDocumentIds);
-  const matched = documents.filter((document) => selected.has(document.id));
+  const matched = askable.filter((document) => selected.has(document.id));
   if (matched.length === 0) {
     return { text: "No documents selected", countLabel: null };
   }
   return {
-    text: matched.map((document) => `${document.name} ${document.versionLabel}`).join(" · "),
-    countLabel: `(${matched.length} of ${documents.length})`,
+    text: matched
+      .map((document) => `${document.name} ${document.versionLabel ?? ""}`.trim())
+      .join(" · "),
+    countLabel: `(${matched.length} of ${askable.length})`,
   };
+}
+
+function lifecycleForStatus(status: DocumentVersionStatus): DocumentLifecycle {
+  switch (status) {
+    case "queued":
+    case "processing":
+      return "preparing";
+    case "ready":
+      return "ready";
+    case "failed":
+      return "failed";
+    case "superseded":
+      return "preparing";
+    default:
+      return assertNever(status);
+  }
+}
+
+export function canRetryDocument(document: DocumentSummary): boolean {
+  const latest = document.latestVersion;
+  return latest?.status === "failed" && latest.failure?.retryable === true;
+}
+
+export function toWorkspaceDocument(document: DocumentSummary): WorkspaceDocument {
+  const active = document.activeVersion;
+  const activeReady = active?.status === "ready";
+  const brief = document.brief;
+  const askableBrief: ReadyBriefContent | null =
+    activeReady &&
+    brief !== null &&
+    brief.summary.trim() !== "" &&
+    brief.docType.trim() !== "" &&
+    brief.starterQuestions.length > 0
+      ? {
+          docType: brief.docType,
+          effectiveDate: brief.statedEffectiveDate,
+          summary: brief.summary,
+          starterQuestions: brief.starterQuestions,
+        }
+      : null;
+
+  const latest = document.latestVersion;
+  let lifecycle: DocumentLifecycle;
+  if (latest) {
+    lifecycle =
+      latest.status === "superseded" && active
+        ? lifecycleForStatus(active.status)
+        : lifecycleForStatus(latest.status);
+  } else if (active) {
+    lifecycle = lifecycleForStatus(active.status);
+  } else {
+    lifecycle = "preparing";
+  }
+
+  return {
+    id: document.id,
+    name: document.title,
+    versionLabel: askableBrief && active ? `v${active.versionNumber}` : null,
+    brief: askableBrief,
+    lifecycle,
+    latestVersionId: latest?.id ?? null,
+    latestVersionNumber: latest?.versionNumber ?? null,
+    retryable: canRetryDocument(document),
+    failureMessage:
+      latest?.status === "failed" && latest.failure ? latest.failure.message : null,
+  };
+}
+
+export function displayMessageForError(code: string, serverMessage: string): string {
+  if (code === "PDF_PASSWORD_PROTECTED") {
+    return "This PDF is password-protected. Choose an unlocked copy.";
+  }
+  return serverMessage;
+}
+
+function stageRank(stage: IngestStage): number {
+  switch (stage) {
+    case "queued":
+      return 0;
+    case "extracting":
+      return 1;
+    case "chunking":
+      return 2;
+    case "embedding":
+      return 3;
+    case "briefing":
+      return 4;
+    case "ready":
+      return 5;
+    default:
+      return assertNever(stage);
+  }
+}
+
+function isStaleIncoming(current: DocumentSummary, incoming: DocumentSummary): boolean {
+  const currentLatest = current.latestVersion;
+  const incomingLatest = incoming.latestVersion;
+  if (
+    currentLatest &&
+    incomingLatest &&
+    incomingLatest.versionNumber < currentLatest.versionNumber
+  ) {
+    return true;
+  }
+  const currentActive = current.activeVersion;
+  const incomingActive = incoming.activeVersion;
+  if (
+    currentActive &&
+    incomingActive &&
+    incomingActive.versionNumber < currentActive.versionNumber
+  ) {
+    return true;
+  }
+  if (
+    currentLatest &&
+    incomingLatest &&
+    currentLatest.id === incomingLatest.id &&
+    currentLatest.status === incomingLatest.status &&
+    (incomingLatest.status === "queued" || incomingLatest.status === "processing") &&
+    stageRank(incomingLatest.ingestStage) < stageRank(currentLatest.ingestStage)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Merge a freshly fetched list into the current one: tombstoned ids never
+ * come back, documents missing from the fetch are gone, and a stale fetch
+ * cannot move a version backward or replace a newer stage with an older one.
+ */
+export function mergeDocumentLists(
+  current: readonly DocumentSummary[],
+  incoming: readonly DocumentSummary[],
+  tombstonedIds: ReadonlySet<string>,
+): readonly DocumentSummary[] {
+  const currentById = new Map(current.map((document) => [document.id, document]));
+  const merged: DocumentSummary[] = [];
+  for (const next of incoming) {
+    if (tombstonedIds.has(next.id)) {
+      continue;
+    }
+    const existing = currentById.get(next.id);
+    merged.push(existing && isStaleIncoming(existing, next) ? existing : next);
+  }
+  return merged;
+}
+
+export function upsertDocument(
+  current: readonly DocumentSummary[],
+  incoming: DocumentSummary,
+  tombstonedIds: ReadonlySet<string>,
+): readonly DocumentSummary[] {
+  if (tombstonedIds.has(incoming.id)) {
+    return current;
+  }
+  const index = current.findIndex((document) => document.id === incoming.id);
+  if (index === -1) {
+    return [...current, incoming];
+  }
+  return current.map((document) => (document.id === incoming.id ? incoming : document));
+}
+
+export function removeDocument(
+  current: readonly DocumentSummary[],
+  documentId: string,
+): readonly DocumentSummary[] {
+  return current.filter((document) => document.id !== documentId);
+}
+
+export type PreflightChoice =
+  | { action: "update"; targetDocumentId: string | null }
+  | { action: "keep-separate" }
+  | { action: "cancel" };
+
+export type PreflightPlan =
+  | { kind: "new-document" }
+  | { kind: "needs-choice"; matches: readonly DocumentSummary[] }
+  | { kind: "needs-target"; matches: readonly DocumentSummary[] }
+  | { kind: "update-version"; documentId: string }
+  | { kind: "keep-separate" }
+  | { kind: "cancelled" };
+
+export function planPreflight(
+  preflight: UploadPreflightResponse,
+  choice: PreflightChoice | null,
+): PreflightPlan {
+  if (preflight.matches.length === 0) {
+    return { kind: "new-document" };
+  }
+  if (choice === null) {
+    return { kind: "needs-choice", matches: preflight.matches };
+  }
+  switch (choice.action) {
+    case "cancel":
+      return { kind: "cancelled" };
+    case "keep-separate":
+      return { kind: "keep-separate" };
+    case "update": {
+      const target = choice.targetDocumentId;
+      if (
+        target === null ||
+        !preflight.matches.some((match) => match.id === target)
+      ) {
+        return { kind: "needs-target", matches: preflight.matches };
+      }
+      return { kind: "update-version", documentId: target };
+    }
+    default:
+      return assertNever(choice);
+  }
+}
+
+export function matchTargetLabel(document: DocumentSummary): string {
+  const active = document.activeVersion;
+  const latest = document.latestVersion;
+  if (active?.status === "ready") {
+    return `${document.title} · v${active.versionNumber}`;
+  }
+  if (latest) {
+    return `${document.title} · v${latest.versionNumber}`;
+  }
+  return document.title;
 }
