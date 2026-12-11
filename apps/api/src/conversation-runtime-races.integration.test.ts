@@ -125,6 +125,7 @@ describe("conversation runtime wire races", () => {
       conversationId,
       { clientTurnKey, question: "same", scopeDocumentIds: [randomUUID()] },
       ctx.db,
+      ctx.appEnv.MAX_CHAT_TURNS_PER_HOUR,
     );
     const conflict = await owner
       .post(`/api/conversations/${conversationId}/messages`)
@@ -168,6 +169,7 @@ describe("conversation runtime wire races", () => {
         conversationId,
         { clientTurnKey: bareKey, question: "Bare conflict?", scopeDocumentIds: [seeded.documentId] },
         localCtx.db,
+        localCtx.appEnv.MAX_CHAT_TURNS_PER_HOUR,
       );
       await localCtx.db.transaction((tx) =>
         finalizeAttempt(userId, conversationId, admitted.turn.attemptId, {

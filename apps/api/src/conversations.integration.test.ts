@@ -252,6 +252,7 @@ describe("conversations API and attempt repository", () => {
       conversationId,
       { clientTurnKey: keyA, question: "Q1", scopeDocumentIds: scopeIds() },
       ctx.db,
+      ctx.appEnv.MAX_CHAT_TURNS_PER_HOUR,
       { leaseSeconds: 120 },
     );
     expect(admitA.outcome).toBe("created");
@@ -262,6 +263,7 @@ describe("conversations API and attempt repository", () => {
       conversationId,
       { clientTurnKey: keyA, question: "Q1", scopeDocumentIds: scopeIds() },
       ctx.db,
+      ctx.appEnv.MAX_CHAT_TURNS_PER_HOUR,
     );
     expect(duplicate.outcome).toBe("duplicate");
 
@@ -270,6 +272,7 @@ describe("conversations API and attempt repository", () => {
       conversationId,
       { clientTurnKey: keyA, question: "Different", scopeDocumentIds: scopeIds() },
       ctx.db,
+      ctx.appEnv.MAX_CHAT_TURNS_PER_HOUR,
     ).catch((e) => e);
     expect(conflict.status).toBe(409);
     expect(conflict.code).toBe("CLIENT_TURN_CONFLICT");
@@ -279,6 +282,7 @@ describe("conversations API and attempt repository", () => {
       conversationId,
       { clientTurnKey: keyB, question: "Q2", scopeDocumentIds: scopeIds() },
       ctx.db,
+      ctx.appEnv.MAX_CHAT_TURNS_PER_HOUR,
     ).catch((e) => e);
     expect(inProgress.status).toBe(409);
     expect(inProgress.code).toBe("ATTEMPT_IN_PROGRESS");
@@ -288,6 +292,7 @@ describe("conversations API and attempt repository", () => {
       conversationId,
       { clientTurnKey: keyB, question: "Q2", scopeDocumentIds: scopeIds() },
       ctx.db,
+      ctx.appEnv.MAX_CHAT_TURNS_PER_HOUR,
       { leaseSeconds: 0 },
     ).catch((e) => e);
     expect(zeroLease.status).toBe(409);
@@ -303,6 +308,7 @@ describe("conversations API and attempt repository", () => {
       conversationId,
       { clientTurnKey: keyA, scopeDocumentIds: scopeIds() },
       ctx.db,
+      ctx.appEnv.MAX_CHAT_TURNS_PER_HOUR,
     );
     expect(retried.turn.status).toBe("running");
     const secondAttemptId = retried.turn.attemptId;
@@ -355,6 +361,7 @@ describe("conversations API and attempt repository", () => {
       conversationId,
       { clientTurnKey: keyC, question: "Q3", scopeDocumentIds: scopeIds() },
       ctx.db,
+      ctx.appEnv.MAX_CHAT_TURNS_PER_HOUR,
       { leaseSeconds: 0 },
     );
     expect(admitC.outcome).toBe("created");
@@ -369,6 +376,7 @@ describe("conversations API and attempt repository", () => {
       conversationId,
       { clientTurnKey: randomUUID(), question: "Q4", scopeDocumentIds: scopeIds() },
       ctx.db,
+      ctx.appEnv.MAX_CHAT_TURNS_PER_HOUR,
     );
     expect(admitAfterExpiry.outcome).toBe("created");
 
@@ -391,8 +399,8 @@ describe("conversations API and attempt repository", () => {
     const input = { clientTurnKey: key, question: "Same", scopeDocumentIds: scopeIds() };
 
     const results = await Promise.all([
-      admitTurnAttempt(userId, conversationId, input, ctx.db),
-      admitTurnAttempt(userId, conversationId, input, ctx.db),
+      admitTurnAttempt(userId, conversationId, input, ctx.db, ctx.appEnv.MAX_CHAT_TURNS_PER_HOUR),
+      admitTurnAttempt(userId, conversationId, input, ctx.db, ctx.appEnv.MAX_CHAT_TURNS_PER_HOUR),
     ]);
     const outcomes = new Set(results.map((r) => r.outcome));
     expect(outcomes.has("created")).toBe(true);
@@ -423,12 +431,14 @@ describe("conversations API and attempt repository", () => {
       conversationId,
       { clientTurnKey: key, question: "Retry?", scopeDocumentIds: scopeIds() },
       ctx.db,
+      ctx.appEnv.MAX_CHAT_TURNS_PER_HOUR,
     );
     const runningRetry = await retryTurnAttempt(
       userId,
       conversationId,
       { clientTurnKey: key, scopeDocumentIds: scopeIds() },
       ctx.db,
+      ctx.appEnv.MAX_CHAT_TURNS_PER_HOUR,
     ).catch((e) => e);
     expect(runningRetry.code).toBe("ATTEMPT_NOT_RETRYABLE");
 
@@ -446,6 +456,7 @@ describe("conversations API and attempt repository", () => {
       conversationId,
       { clientTurnKey: key, scopeDocumentIds: scopeIds() },
       ctx.db,
+      ctx.appEnv.MAX_CHAT_TURNS_PER_HOUR,
     ).catch((e) => e);
     expect(finalizedRetry.code).toBe("ATTEMPT_NOT_RETRYABLE");
   });
@@ -465,6 +476,7 @@ describe("conversations API and attempt repository", () => {
       conversationId,
       { clientTurnKey: key, question: "Cite?", scopeDocumentIds: scopeIds() },
       ctx.db,
+      ctx.appEnv.MAX_CHAT_TURNS_PER_HOUR,
     );
     const docA = randomUUID();
     const docB = randomUUID();

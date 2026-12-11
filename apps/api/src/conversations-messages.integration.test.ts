@@ -214,6 +214,7 @@ describe("conversation message runtime", () => {
         conversationId,
         { clientTurnKey, question: "rate?", scopeDocumentIds: [seeded.documentId] },
         localCtx.db,
+        localCtx.appEnv.MAX_CHAT_TURNS_PER_HOUR,
       );
       await localCtx.db.transaction((tx) =>
         finalizeAttempt(userId, conversationId, admitted.turn.attemptId, {
@@ -326,6 +327,7 @@ describe("conversation message runtime", () => {
         conversationId,
         { clientTurnKey, question: "Conflict?", scopeDocumentIds: [docA.documentId, docB.documentId] },
         localCtx.db,
+        localCtx.appEnv.MAX_CHAT_TURNS_PER_HOUR,
       );
       await localCtx.db.transaction((tx) =>
         finalizeAttempt(userId, conversationId, admitted.turn.attemptId, {

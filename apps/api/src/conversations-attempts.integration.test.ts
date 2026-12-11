@@ -85,6 +85,7 @@ describe("conversation attempt recovery", () => {
       conversationId,
       turnInput("Expiring", [randomUUID()]),
       ctx.db,
+      ctx.appEnv.MAX_CHAT_TURNS_PER_HOUR,
       { leaseSeconds: 0 },
     );
 
@@ -108,12 +109,13 @@ describe("conversation attempt recovery", () => {
   it("expires a due attempt on the next admission without a prior read", async () => {
     const { userId, conversationId } = await ownedConversation();
     const first = turnInput("First", [randomUUID()]);
-    await admitTurnAttempt(userId, conversationId, first, ctx.db, { leaseSeconds: 0 });
+    await admitTurnAttempt(userId, conversationId, first, ctx.db, ctx.appEnv.MAX_CHAT_TURNS_PER_HOUR, { leaseSeconds: 0 });
     const second = await admitTurnAttempt(
       userId,
       conversationId,
       turnInput("Second", [randomUUID()]),
       ctx.db,
+      ctx.appEnv.MAX_CHAT_TURNS_PER_HOUR,
     );
     expect(second.outcome).toBe("created");
     expect(second.turn.status).toBe("running");
@@ -133,10 +135,10 @@ describe("conversation attempt recovery", () => {
     const scopeId = randomUUID();
     const older = turnInput("Older", [randomUUID()]);
     const latest = turnInput("Latest", [scopeId]);
-    const admittedOlder = await admitTurnAttempt(userId, conversationId, older, ctx.db, {
+    const admittedOlder = await admitTurnAttempt(userId, conversationId, older, ctx.db, ctx.appEnv.MAX_CHAT_TURNS_PER_HOUR, {
       leaseSeconds: 0,
     });
-    const admittedLatest = await admitTurnAttempt(userId, conversationId, latest, ctx.db, {
+    const admittedLatest = await admitTurnAttempt(userId, conversationId, latest, ctx.db, ctx.appEnv.MAX_CHAT_TURNS_PER_HOUR, {
       leaseSeconds: 0,
     });
     expect(admittedLatest.outcome).toBe("created");
@@ -146,6 +148,7 @@ describe("conversation attempt recovery", () => {
       conversationId,
       { clientTurnKey: older.clientTurnKey, scopeDocumentIds: [scopeId] },
       ctx.db,
+      ctx.appEnv.MAX_CHAT_TURNS_PER_HOUR,
     ).catch((error: unknown) => error);
     expect(retryOlder).toMatchObject({ status: 409, code: "ATTEMPT_NOT_RETRYABLE" });
 
@@ -154,6 +157,7 @@ describe("conversation attempt recovery", () => {
       conversationId,
       { clientTurnKey: latest.clientTurnKey, scopeDocumentIds: [randomUUID()] },
       ctx.db,
+      ctx.appEnv.MAX_CHAT_TURNS_PER_HOUR,
     );
     expect(retried.turn.attemptId).not.toBe(admittedLatest.turn.attemptId);
     expect(retried.turn.question).toBe("Latest");
@@ -210,18 +214,20 @@ describe("conversation attempt recovery", () => {
   it("rejects retry of an older turn while a newer attempt is running", async () => {
     const { userId, conversationId } = await ownedConversation();
     const older = turnInput("Older running neighbor", [randomUUID()]);
-    await admitTurnAttempt(userId, conversationId, older, ctx.db, { leaseSeconds: 0 });
+    await admitTurnAttempt(userId, conversationId, older, ctx.db, ctx.appEnv.MAX_CHAT_TURNS_PER_HOUR, { leaseSeconds: 0 });
     const newer = await admitTurnAttempt(
       userId,
       conversationId,
       turnInput("Still running", [randomUUID()]),
       ctx.db,
+      ctx.appEnv.MAX_CHAT_TURNS_PER_HOUR,
     );
     const retryOlder = await retryTurnAttempt(
       userId,
       conversationId,
       { clientTurnKey: older.clientTurnKey, scopeDocumentIds: [randomUUID()] },
       ctx.db,
+      ctx.appEnv.MAX_CHAT_TURNS_PER_HOUR,
     ).catch((error: unknown) => error);
     expect(retryOlder).toMatchObject({ status: 409, code: "ATTEMPT_NOT_RETRYABLE" });
 

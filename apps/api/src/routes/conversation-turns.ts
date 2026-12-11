@@ -125,7 +125,13 @@ export function mountConversationTurnRoutes(router: Router, deps: ConversationTu
       const models = resolveChatModels(deps);
       await assertScopedDocumentsAskable(userId, body.scopeDocumentIds, deps.db);
 
-      const admitted = await admitTurnAttempt(userId, conversationId!, body, deps.db);
+      const admitted = await admitTurnAttempt(
+        userId,
+        conversationId!,
+        body,
+        deps.db,
+        deps.appEnv.MAX_CHAT_TURNS_PER_HOUR,
+      );
       if (admitted.outcome === "duplicate") {
         duplicateTurnResponse(res, admitted.turn);
         return;
@@ -175,7 +181,13 @@ export function mountConversationTurnRoutes(router: Router, deps: ConversationTu
         throw notFoundConversation();
       }
 
-      const retried = await retryTurnAttempt(userId, conversationId!, body, deps.db);
+      const retried = await retryTurnAttempt(
+        userId,
+        conversationId!,
+        body,
+        deps.db,
+        deps.appEnv.MAX_CHAT_TURNS_PER_HOUR,
+      );
       const sse = beginChatSse(res);
       void runTurnPipeline({
         userId,

@@ -8,6 +8,9 @@ export const errorMiddleware: ErrorRequestHandler = (err, _req, res, next) => {
   }
 
   if (err instanceof AppHttpError) {
+    if (err.retryAfterSeconds !== undefined) {
+      res.setHeader("Retry-After", String(err.retryAfterSeconds));
+    }
     res.status(err.status).json(err.toEnvelope());
     return;
   }

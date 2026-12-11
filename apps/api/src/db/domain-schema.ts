@@ -220,6 +220,17 @@ export const messages = pgTable(
   ],
 );
 
+export const userChatHourQuota = pgTable(
+  "user_chat_hour_quota",
+  {
+    userId: text("user_id")
+      .primaryKey()
+      .references(() => user.id, { onDelete: "cascade" }),
+    windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+    turnCount: integer("turn_count").notNull(),
+  },
+);
+
 export const blobDeletionJobs = pgTable(
   "blob_deletion_jobs",
   {
@@ -293,6 +304,7 @@ export const domainSchema = {
   documentChunks,
   conversations,
   messages,
+  userChatHourQuota,
   blobDeletionJobs,
   activeDocumentChunks,
 };

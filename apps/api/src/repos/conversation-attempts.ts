@@ -31,6 +31,7 @@ import {
   notFoundConversation,
   resolveLeaseSeconds,
 } from "./conversation-lock.js";
+import { consumeChatTurnHourQuota } from "./user-chat-hour-quota.js";
 
 const RUNNING_ATTEMPT_CONSTRAINT = "messages_one_running_attempt_per_conversation_unique";
 
@@ -175,6 +176,7 @@ export async function admitTurnAttempt(
   conversationId: string,
   rawInput: AdmitTurnInput,
   db: Db,
+  maxChatTurnsPerHour: number,
   options?: { leaseSeconds?: number },
 ): Promise<AdmitTurnResult> {
   const input = parseAdmitInput(rawInput);
@@ -252,6 +254,8 @@ export async function admitTurnAttempt(
       rethrowIfUniqueViolation(error);
     }
 
+    await consumeChatTurnHourQuota(userId, maxChatTurnsPerHour, tx);
+
     await bumpConversation(userId, conversationId, tx);
 
     const created = await findTurnRowsByClientKey(
@@ -275,6 +279,7 @@ export async function retryTurnAttempt(
   conversationId: string,
   rawInput: RetryTurnInput,
   db: Db,
+  maxChatTurnsPerHour: number,
   options?: { leaseSeconds?: number },
 ): Promise<RetryTurnResult> {
   const input = parseRetryInput(rawInput);
@@ -337,6 +342,8 @@ export async function retryTurnAttempt(
     if (updated.length === 0) {
       throw notRetryable();
     }
+
+    await consumeChatTurnHourQuota(userId, maxChatTurnsPerHour, tx);
 
     await bumpConversation(userId, conversationId, tx);
 

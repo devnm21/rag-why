@@ -36,6 +36,13 @@
       "when": 1797025304605,
       "tag": "0004_message_role_check",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797029370112,
+      "tag": "0005_curvy_exiles",
+      "breakpoints": true
     }
   ]
 }

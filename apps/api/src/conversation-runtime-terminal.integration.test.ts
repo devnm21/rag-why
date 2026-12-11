@@ -377,6 +377,7 @@ describe("conversation runtime terminal races", () => {
         conversationId,
         { clientTurnKey: firstKey, question: "Earlier user question", scopeDocumentIds: [seeded.documentId] },
         localCtx.db,
+        localCtx.appEnv.MAX_CHAT_TURNS_PER_HOUR,
       );
       await localCtx.db.transaction((tx) =>
         finalizeAttempt(userId, conversationId, admitted.turn.attemptId, {
