@@ -252,16 +252,17 @@ describe("per-user fixed UTC hour chat quota", () => {
   });
 
   it("returns duplicate JSON at the cap without incrementing the counter", async () => {
-    const { agent, cookie, userId, conversationIds, scopeId } = await ownedConversations(1);
-    const conversationId = conversationIds[0]!;
+    const { agent, cookie, userId, conversationIds, scopeId } = await ownedConversations(2);
     const clientTurnKey = randomUUID();
-    for (let index = 0; index < CHAT_QUOTA_LIMIT; index += 1) {
-      const key = index === 0 ? clientTurnKey : randomUUID();
-      await postMessageQuick(cookie, conversationId, key, [scopeId]);
-    }
+    const first = await postMessageQuick(cookie, conversationIds[0]!, clientTurnKey, [scopeId]);
+    const second = await postMessageQuick(cookie, conversationIds[1]!, randomUUID(), [scopeId]);
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
     const before = await loadChatHourQuotaForUser(userId, ctx.db);
+    expect(before?.turnCount).toBe(CHAT_QUOTA_LIMIT);
+
     const duplicate = await agent
-      .post(`/api/conversations/${conversationId}/messages`)
+      .post(`/api/conversations/${conversationIds[0]}/messages`)
       .set("Origin", TEST_ORIGIN)
       .send({
         clientTurnKey,
@@ -271,7 +272,7 @@ describe("per-user fixed UTC hour chat quota", () => {
     expect(duplicate.status).toBe(200);
     expect(duplicate.body.outcome).toBe("duplicate");
     const after = await loadChatHourQuotaForUser(userId, ctx.db);
-    expect(after?.turnCount).toBe(before?.turnCount);
+    expect(after?.turnCount).toBe(CHAT_QUOTA_LIMIT);
   });
 
   it("resets on the next UTC hour and does not refund on conversation delete", async () => {
