@@ -5,10 +5,12 @@ import {
   INGEST_STAGES,
 } from "@rag/shared";
 import { sql } from "drizzle-orm";
+import type { PgColumn } from "drizzle-orm/pg-core";
 import {
   boolean,
   customType,
   foreignKey,
+  ForeignKeyBuilder,
   index,
   integer,
   jsonb,
@@ -22,6 +24,12 @@ import {
 } from "drizzle-orm/pg-core";
 import { vector } from "drizzle-orm/pg-core/columns/vector_extension/vector";
 import { account, session, user, verification } from "./auth-schema.js";
+
+type ForeignKeyConfig = {
+  name: string;
+  columns: PgColumn[];
+  foreignColumns: PgColumn[];
+};
 
 const tsvector = customType<{ data: string }>({
   dataType() {
@@ -37,29 +45,50 @@ export const ingestStageEnum = pgEnum("ingest_stage", INGEST_STAGES);
 export const answerStatusEnum = pgEnum("answer_status", ANSWER_STATUSES);
 export const extractionSourceEnum = pgEnum("extraction_source", EXTRACTION_SOURCES);
 
-export const documentVersions = pgTable("document_versions", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  documentId: uuid("document_id").notNull(),
-  userId: text("user_id").notNull(),
-  versionNumber: integer("version_number").notNull(),
-  status: documentVersionStatusEnum("status").notNull().default("queued"),
-  ingestStage: ingestStageEnum("ingest_stage").notNull().default("queued"),
-  blobPath: text("blob_path"),
-  sizeBytes: integer("size_bytes"),
-  mimeType: text("mime_type"),
-  sha256: text("sha256"),
-  pageCount: integer("page_count"),
-  processedPages: integer("processed_pages").notNull().default(0),
-  failureMessage: text("failure_message"),
-  retryable: boolean("retryable"),
-  summary: text("summary"),
-  docType: text("doc_type"),
-  statedEffectiveDate: text("stated_effective_date"),
-  starterQuestions: jsonb("starter_questions"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-  completedAt: timestamp("completed_at", { withTimezone: true }),
-});
+export const documentVersions = pgTable(
+  "document_versions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    documentId: uuid("document_id").notNull(),
+    userId: text("user_id").notNull(),
+    versionNumber: integer("version_number").notNull(),
+    status: documentVersionStatusEnum("status").notNull().default("queued"),
+    ingestStage: ingestStageEnum("ingest_stage").notNull().default("queued"),
+    blobPath: text("blob_path"),
+    sizeBytes: integer("size_bytes"),
+    mimeType: text("mime_type"),
+    sha256: text("sha256"),
+    pageCount: integer("page_count"),
+    processedPages: integer("processed_pages").notNull().default(0),
+    failureMessage: text("failure_message"),
+    retryable: boolean("retryable"),
+    summary: text("summary"),
+    docType: text("doc_type"),
+    statedEffectiveDate: text("stated_effective_date"),
+    starterQuestions: jsonb("starter_questions"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+  },
+  (table) => [
+    unique("document_versions_id_document_user_unique").on(
+      table.id,
+      table.documentId,
+      table.userId,
+    ),
+    unique("document_versions_document_version_unique").on(table.documentId, table.versionNumber),
+    index("document_versions_user_document_idx").on(table.userId, table.documentId),
+    // Deferred FK builder breaks the circular documents <-> document_versions composite reference.
+    new ForeignKeyBuilder(
+      (): ForeignKeyConfig => ({
+        name: "document_versions_document_user_fk",
+        columns: [table.documentId, table.userId],
+        foreignColumns: [documents.id, documents.userId],
+      }),
+      { onDelete: "cascade", onUpdate: "no action" },
+    ),
+  ],
+);
 
 export const documents = pgTable(
   "documents",
@@ -83,21 +112,6 @@ export const documents = pgTable(
     }).onDelete("no action"),
   ],
 );
-
-const drizzleExtraConfigBuilder = Symbol.for("drizzle:ExtraConfigBuilder");
-
-(documentVersions as unknown as Record<symbol, unknown>)[drizzleExtraConfigBuilder] = (
-  table: typeof documentVersions._.columns,
-) => [
-  unique("document_versions_id_document_user_unique").on(table.id, table.documentId, table.userId),
-  unique("document_versions_document_version_unique").on(table.documentId, table.versionNumber),
-  index("document_versions_user_document_idx").on(table.userId, table.documentId),
-  foreignKey({
-    name: "document_versions_document_user_fk",
-    columns: [table.documentId, table.userId],
-    foreignColumns: [documents.id, documents.userId],
-  }).onDelete("cascade"),
-];
 
 export const documentChunks = pgTable(
   "document_chunks",

@@ -30,9 +30,14 @@ export type IntegrationTestContext = {
 
 export async function createIntegrationTestContext(): Promise<IntegrationTestContext> {
   const dbName = `rag_why_test_${randomUUID().replace(/-/g, "")}`;
+  let disposing = false;
+
   const adminPool = new pg.Pool({ connectionString: ADMIN_DATABASE_URL });
-  adminPool.on("error", () => {
-    // Test admin pool: ignore late disconnect errors during teardown.
+  adminPool.on("error", (error) => {
+    if (disposing) {
+      return;
+    }
+    console.error("[integration-test] unexpected admin pool error:", error);
   });
 
   try {
@@ -46,8 +51,11 @@ export async function createIntegrationTestContext(): Promise<IntegrationTestCon
   await runMigrations(databaseUrl);
 
   const pool = createPool(databaseUrl);
-  pool.on("error", () => {
-    // Test app pool: ignore late socket errors after pool.end() during teardown.
+  pool.on("error", (error) => {
+    if (disposing) {
+      return;
+    }
+    console.error("[integration-test] unexpected app pool error:", error);
   });
 
   const db = createDb(pool);
@@ -69,6 +77,7 @@ export async function createIntegrationTestContext(): Promise<IntegrationTestCon
     app,
     appEnv,
     dispose: async () => {
+      disposing = true;
       await pool.end();
       await adminPool.query(
         `SELECT pg_terminate_backend(pid)
