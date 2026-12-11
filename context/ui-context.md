@@ -24,6 +24,7 @@ Define all color tokens as CSS custom properties in `apps/web/src/app/globals.cs
 | Citation pill text/border | `--accent-citation-fg` | `#1E3A5F` |
 | Hairline border | `--border-default` | `#E4E2DC` |
 | Strong focus / active border | `--border-strong` | `#BDB9AF` |
+| Input boundary (fields; ≥3:1 non-text) | `--border-input` | `#82807A` |
 | Success / Active version (`Ready`, `v2 Active`) | `--state-success` | `#15803D` |
 | Success subtle background | `--state-success-bg` | `#DCFCE7` |
 | Warning / Conflict flagged / Superseded | `--state-warning` | `#B45309` |
@@ -76,9 +77,9 @@ Define all color tokens as CSS custom properties in `apps/web/src/app/globals.cs
 
 ## Contrast Corrections (2026-12-12, WCAG AA re-audit)
 
-Measured failures in the original tokens: `--text-muted #78766F` was 4.24:1 on `--bg-base` (now `#625F55`, 5.96:1 on canvas / 6.39:1 on surface). Dark accent used as *text* `#4A7FC1` was 4.09:1 on dark surface — dark theme now splits accent into **fill** `--accent-primary #35619E` (white button text ≈5.5:1) and **text** `--accent-text #7FA6D9` (6.71:1 on dark surface). All other light/dark state token pairs measured ≥4.5:1 for text. Components must use `--accent-text` (not `--accent-primary`) for accent-colored *text* on dark surfaces.
+Measured failures in the original tokens: `--text-muted #78766F` was 4.24:1 on `--bg-base` (now `#625F55`, 5.96:1 on canvas / 6.39:1 on surface). Dark accent used as *text* `#4A7FC1` was 4.09:1 on dark surface — dark theme now splits accent into **fill** `--accent-primary #35619E` (white button text ≈5.5:1) and **text** `--accent-text #7FA6D9` (6.71:1 on dark surface). All other light/dark state token pairs measured ≥4.5:1 for text. Components must use `--accent-text` (not `--accent-primary`) for accent-colored *text* and for links. Input boundaries use `--border-input` (light `#82807A`, dark `#8B8776`) so the field edge meets 3:1 non-text contrast. Hairline `--border-default` is decorative and must not be an input's only boundary. Focus uses a visible `--accent-text` outline with offset.
 
-Dark theme token values (same variable names, dark values): `--bg-base #151412`, `--bg-surface #1E1D1A`, `--bg-subtle #26241F`, `--bg-hover #2E2C26`, `--bg-citation-highlight #3A3110`, `--text-primary #F1EEE3`, `--text-secondary #C7C2B2`, `--text-muted #979180`, `--accent-primary #35619E`, `--accent-primary-hover #2A518A`, `--accent-text #7FA6D9`, `--accent-citation-bg #1E3A5F`, `--accent-citation-fg #B9D2F2`, `--border-default #36332B`, `--border-strong #55503F`, `--state-success #86EFAC` on `#14532D`, `--state-warning #FBBF24` on `#453108`, `--state-abstain #A5BAD6` on `#242E3D`, `--state-error #FCA5A5` on `#450A0A`.
+Dark theme token values (same variable names, dark values): `--bg-base #151412`, `--bg-surface #1E1D1A`, `--bg-subtle #26241F`, `--bg-hover #2E2C26`, `--bg-citation-highlight #3A3110`, `--text-primary #F1EEE3`, `--text-secondary #C7C2B2`, `--text-muted #979180`, `--accent-primary #35619E`, `--accent-primary-hover #2A518A`, `--accent-text #7FA6D9`, `--accent-citation-bg #1E3A5F`, `--accent-citation-fg #B9D2F2`, `--border-default #36332B`, `--border-strong #55503F`, `--border-input #8B8776`, `--state-success #86EFAC` on `#14532D`, `--state-warning #FBBF24` on `#453108`, `--state-abstain #A5BAD6` on `#242E3D`, `--state-error #FCA5A5` on `#450A0A`.
 
 ## Interaction Contracts (2026-12-12 design review revision)
 

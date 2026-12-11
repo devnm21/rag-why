@@ -4,11 +4,11 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-- Phase 0 Complete: Context, Boilerplate, Azure Primitives, Penpot `12 · Revised Handoff` & 8-Unit Build Plan Approved (Paused before Unit 01)
+- Unit 05 (web theme and auth) is in progress on this checkout. Unit 01's Better Auth API is being built in parallel and is not integrated here.
 
 ## Current Goal
 
-- Unit 01 design captured in `context/specs/01-db-and-better-auth.md` for review before implementation.
+- Ship the Unit 05 web screens against the agreed public Better Auth contract. Live signup, sign-in, persistence, and sign-out still need a real Unit 01 API.
 
 ## Completed
 
@@ -20,11 +20,12 @@ Update this file after every meaningful implementation change.
 
 ## In Progress
 
-- None — paused at clean boilerplate until instructed to start implementation.
+- **Unit 05** spec is written in `context/specs/05-ui-theme-and-auth.md`. App code is not in this checkout yet. Web typecheck, build, and unit tests have not been run for this unit. Full-stack auth has not been verified, because this checkout has no Better Auth server.
 
 ## Next Up
 
-- **Unit 01**: Shared Contracts, `pgvector` Schema & `Better Auth` Foundation (`01-db-and-better-auth.md`).
+- Finish Unit 05 app code, then run `@rag/web` typecheck, unit tests, and build. Repeat live signup, invalid credentials, session persistence, sign-out, and protected navigation once a real Unit 01 API is merged.
+- **Unit 01**: Shared Contracts, `pgvector` Schema & `Better Auth` Foundation (`01-db-and-better-auth.md`) — parallel, not in this checkout.
 - **Unit 02**: Document Vault, Versioning, `Make active` Rollback & Hard Delete API (`02-document-vault-api.md`).
 
 ## Open Questions
