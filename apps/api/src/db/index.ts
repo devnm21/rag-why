@@ -4,6 +4,7 @@ import type { AppEnv } from "../config/env.js";
 import { schema } from "./domain-schema.js";
 
 export type Db = ReturnType<typeof createDb>;
+export type DbOrTx = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 export function createPool(databaseUrl: string): pg.Pool {
   return new pg.Pool({ connectionString: databaseUrl });

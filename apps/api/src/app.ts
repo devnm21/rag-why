@@ -9,12 +9,17 @@ import type { Db } from "./db/index.js";
 import { errorMiddleware } from "./http/error-middleware.js";
 import { AppHttpError } from "./http/errors.js";
 import { createTestRoutes } from "./routes/test-routes.js";
+import { createDocumentRoutes } from "./routes/documents.js";
+import type { PublishIngestFn } from "./documents/publish-ingest.js";
+import { createStorageServices, type StorageServices } from "./storage/services.js";
 
 export type CreateAppOptions = {
   db?: Db;
   auth?: Auth;
   env?: AppEnv;
   enableTestRoutes?: boolean;
+  storage?: StorageServices;
+  publishIngest?: PublishIngestFn;
 };
 
 export function createApp(options: CreateAppOptions = {}): Express {
@@ -43,6 +48,19 @@ export function createApp(options: CreateAppOptions = {}): Express {
     };
     res.status(200).json(body);
   });
+
+  const storage = options.storage ?? createStorageServices(appEnv);
+
+  app.use(
+    "/api/documents",
+    createDocumentRoutes({
+      db: database,
+      auth,
+      appEnv,
+      storage,
+      ...(options.publishIngest ? { publishIngest: options.publishIngest } : {}),
+    }),
+  );
 
   if (options.enableTestRoutes) {
     app.use("/api/test", createTestRoutes(database, auth));

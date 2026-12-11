@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
+import { BlobServiceClient } from "@azure/storage-blob";
+import { QueueClient } from "@azure/storage-queue";
 import { createAuth } from "../auth/auth.js";
-import { createApp } from "../app.js";
-import { loadEnv } from "../config/env.js";
+import { createApp, type CreateAppOptions } from "../app.js";
+import { loadEnv, type AppEnv } from "../config/env.js";
 import { createDb, createPool } from "../db/index.js";
 import { runMigrations } from "../db/migrate.js";
+import { createStorageServices, type StorageServices } from "../storage/services.js";
 
 export const TEST_BETTER_AUTH_SECRET = "test-better-auth-secret-at-least-32-characters!!";
 export const TEST_ORIGIN = "http://localhost:3000";
@@ -24,12 +27,27 @@ export type IntegrationTestContext = {
   pool: pg.Pool;
   db: ReturnType<typeof createDb>;
   app: ReturnType<typeof createApp>;
-  appEnv: ReturnType<typeof loadEnv>;
+  appEnv: AppEnv;
+  storage: StorageServices;
+  ingestQueueName: string;
+  blobDeleteQueueName: string;
+  containerName: string;
   dispose: () => Promise<void>;
 };
 
-export async function createIntegrationTestContext(): Promise<IntegrationTestContext> {
-  const dbName = `rag_why_test_${randomUUID().replace(/-/g, "")}`;
+export type IntegrationContextOptions = Pick<CreateAppOptions, "publishIngest"> & {
+  envOverrides?: Record<string, string | number | undefined>;
+  storageOverrides?: Partial<StorageServices>;
+};
+
+export async function createIntegrationTestContext(
+  options: IntegrationContextOptions = {},
+): Promise<IntegrationTestContext> {
+  const suffix = randomUUID().replace(/-/g, "").slice(0, 12);
+  const dbName = `rag_why_test_${suffix}`;
+  const containerName = `documents-test-${suffix}`;
+  const ingestQueueName = `document-ingest-test-${suffix}`;
+  const blobDeleteQueueName = `blob-delete-test-${suffix}`;
   let disposing = false;
 
   const adminPool = new pg.Pool({ connectionString: ADMIN_DATABASE_URL });
@@ -59,15 +77,35 @@ export async function createIntegrationTestContext(): Promise<IntegrationTestCon
   });
 
   const db = createDb(pool);
-  const appEnv = loadEnv({
+  const connectionString = "UseDevelopmentStorage=true";
+  const envInput: Record<string, string | number | undefined> = {
     NODE_ENV: "test",
     DATABASE_URL: databaseUrl,
     BETTER_AUTH_SECRET: TEST_BETTER_AUTH_SECRET,
     BETTER_AUTH_URL: TEST_ORIGIN,
     NEXT_PUBLIC_APP_URL: TEST_ORIGIN,
-  });
+    AZURE_STORAGE_CONNECTION_STRING: connectionString,
+    AZURE_STORAGE_CONTAINER_NAME: containerName,
+    AZURE_INGEST_QUEUE_NAME: ingestQueueName,
+    AZURE_BLOB_DELETE_QUEUE_NAME: blobDeleteQueueName,
+    ...options.envOverrides,
+  };
+  const appEnv = loadEnv(envInput as Record<string, string>);
+
+  const storage = createStorageServices(appEnv, options.storageOverrides);
+  await storage.blobs.ensureContainer();
+  await storage.ingestQueue.ensureQueue();
+  await storage.blobDeleteQueue.ensureQueue();
+
   const auth = createAuth(db, appEnv);
-  const app = createApp({ db, auth, env: appEnv, enableTestRoutes: true });
+  const app = createApp({
+    db,
+    auth,
+    env: appEnv,
+    enableTestRoutes: true,
+    storage,
+    ...(options.publishIngest ? { publishIngest: options.publishIngest } : {}),
+  });
 
   return {
     databaseUrl,
@@ -76,9 +114,19 @@ export async function createIntegrationTestContext(): Promise<IntegrationTestCon
     db,
     app,
     appEnv,
+    storage,
+    ingestQueueName,
+    blobDeleteQueueName,
+    containerName,
     dispose: async () => {
       disposing = true;
       await pool.end();
+      const service = BlobServiceClient.fromConnectionString(connectionString);
+      await service.getContainerClient(containerName).deleteIfExists().catch(() => undefined);
+      const ingestClient = new QueueClient(connectionString, ingestQueueName);
+      const deleteClient = new QueueClient(connectionString, blobDeleteQueueName);
+      await ingestClient.deleteIfExists().catch(() => undefined);
+      await deleteClient.deleteIfExists().catch(() => undefined);
       await adminPool.query(
         `SELECT pg_terminate_backend(pid)
          FROM pg_stat_activity

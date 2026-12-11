@@ -23,7 +23,8 @@
 - `apps/api/src/db/` — Owns Drizzle schema (Better Auth `user`, `session`, `account`, `verification` + domain tables), SQL migrations, and `active_document_chunks` view.
 - `apps/api/src/auth/` — Owns `Better Auth` server instance (`toNodeHandler` mounted on `/api/auth/*splat` before `express.json()`) and `requireAuth` middleware.
 - `apps/api/src/repos/` — Owns all SQL queries. Every user-scoped repo method requires `userId: string` as its first parameter.
-- `apps/api/src/storage/` — Owns Azure Blob (`putStream`, `openRangeStream`, `delete`) and Azure Queue (`publishIngest`, `publishBlobDelete`, consumer helpers) clients.
+- `apps/api/src/storage/` — Owns Azure Blob (`uploadFile`, `openRange`, `deleteIfExists`) and Azure Queue (`publishIngest`, `publishBlobDelete`, consumer helpers) clients plus the orphan-guard/outbox purge recovery.
+- `apps/api/src/documents/` — Owns multipart upload streaming, filename-stem replacement detection, PDF preflight via range reads, `Range` planning, ingest dispatch recovery, and the blob-purge consumer.
 - `apps/api/src/ingest/` — Owns `HybridPdfExtractor`, header-repeating Markdown/table chunker, contextualizer, `DocumentBrief` generator, and queue worker pipeline.
 - `apps/api/src/rag/` — Owns query condenser, hybrid `pgvector` + FTS recall, `gpt-4.1-mini` listwise reranker (with RRF fallback), Workspace Manifest, deterministic `[1]..[8]` prompt builder, status-header SSE streamer, and server-side citation hydrator.
 - `apps/api/src/routes/` — Owns thin Express controllers (`health`, `documents`, `conversations`).
@@ -34,29 +35,32 @@
 
 - **PostgreSQL (`user`, `session`, `account`, `verification`, `documents`, `document_versions`, `document_chunks`, `conversations`, `messages`, `blob_deletion_jobs`)**:
   - Stores auth records, document lineage (`documents.active_version_id`), version preparation status (`queued | processing | ready | superseded | failed`, retryability), chunk text + source location metadata (`page_start/end`, `line_start/end`, `row_start/end`, `extraction_source: 'verbatim' | 'vision_extracted'`), 1536-d embeddings, `tsvector` columns, per-message citation snapshots tied to the original document version, and blob-deletion outbox rows.
-  - On hard delete (`DELETE /api/documents/:id`), the same SQL transaction cascades `documents -> document_versions -> document_chunks`, marks matching `messages.citations` entries as `sourceDeleted: true` while scrubbing their stored `verbatimQuote` text (so nothing taken from a deleted document lingers), and inserts `blob_deletion_jobs`.
+  - On hard delete (`DELETE /api/documents/:id`), the same SQL transaction locks the owned document, upserts one pending `blob_deletion_jobs` row per version, marks matching `messages.citations` entries as `sourceDeleted: true` while scrubbing their stored `verbatimQuote` text (so nothing taken from a deleted document lingers), clears `active_version_id` (the pointer FK is `NO ACTION`), then cascades `documents -> document_versions -> document_chunks`. Answer text and citation order are preserved.
   - Raw file binaries are never stored in Postgres `bytea`.
 - **Azure Blob Storage & Queues (`Azurite` locally via `UseDevelopmentStorage=true`, `ragwhystoredn2612` in cloud)**:
-  - Private `documents` container storing immutable version blobs at `users/<userId>/documents/<documentId>/versions/<versionId><ext>`.
+  - Private `documents` container storing immutable version blobs at `users/<userId>/documents/<documentId>/versions/<versionId><ext>`. Version blobs are never overwritten; superseded versions stay readable for historical citations.
   - Queues: `document-ingest`, `document-ingest-poison`, and `blob-delete`.
-  - Files stream exclusively through `GET /api/documents/:docId/versions/:verId/file` after verifying `userId` ownership, supporting HTTP `Range` (`206`) for fast `pdfjs` page rendering.
+  - A pending `blob_deletion_jobs` row per version acts as both the upload-orphan guard (due after a bounded upload window) and the durable delete intent. The API recovery loop republishes undelivered ingest work and due purge intents; the blob-purge consumer acknowledges only after the SDK delete succeeds.
+  - Files stream exclusively through `GET /api/documents/:docId/versions/:verId/file` after verifying `userId` ownership and the parent document, supporting HTTP `Range` (`206`) for fast `pdfjs` page rendering. No Azure SAS URLs are issued.
 
 ## Auth and Access Model
 
 - **Authentication**: `Better Auth` mounted at `/api/auth/*splat` before `express.json()`, storing sessions in Postgres via `drizzleAdapter(db, { provider: "pg" })` with `httpOnly` cookies.
 - **Session Verification**: `requireAuth` resolves `auth.api.getSession({ headers: fromNodeHeaders(req.headers) })` and attaches `req.user`.
 - **Web session read**: Next.js does not host a second Better Auth server and does not add an `app/api/auth` route (that would shadow the `/api` rewrite). Browser calls use `createAuthClient()` from `better-auth/react` with no `baseURL`, so they stay on the page origin and hit the existing rewrite. Server components forward the incoming `Cookie` header to `GET ${API_INTERNAL_URL}/api/auth/get-session` with `cache: "no-store"`. HTTP 200 JSON `null` is anonymous. A 200 body with `user` and `session` objects is authenticated. Network failure, timeout, non-200, and a malformed body are an auth-service failure, not an anonymous session. The web layer must not log or render `session.token`.
-- **Ownership & Enumeration Prevention**: All queries filter `WHERE id = $id AND user_id = $userId`. Missing or unowned IDs always return `404 Not Found` (never `403`).
+- **Cookie-auth Mutation Origin**: every document mutation (including multipart upload) requires an `Origin` header exactly equal to the configured public web origin; mismatches and missing origins return `403 FORBIDDEN_ORIGIN`.
+- **Ownership & Enumeration Prevention**: All queries filter `WHERE id = $id AND user_id = $userId`. Missing, unowned, and wrong-parent IDs always return `404 Not Found` (never `403`).
 
 ## Event-Driven Ingestion & Grounded Streaming RAG Model
 
 1. **Streaming Upload & Queue Dispatch**:
-   - `POST /api/documents/check-upload` inspects normalized filename stem + fast PDF page count/encryption check so the UI can show the *"Replace as Version 2?"* modal (`06`) before ingesting.
-   - `POST /api/documents` (and `/api/documents/:id/versions`) streams via `busboy` (`<= 25 MB`), computes `sha256` on the fly, uploads to Blob Storage, inserts `document_versions (status = 'queued', ingest_stage = 'queued')`, enqueues `{ versionId, documentId, userId }` on `document-ingest`, and returns `202`.
+   - `POST /api/documents/check-upload` inspects normalized filename stem + PDF page count/encryption check so the UI can show the *"Replace as Version 2?"* modal (`06`) before ingesting; the preflight is side-effect free and only suggests owned matches.
+   - `POST /api/documents` (new document / explicit "Keep as separate document") and `/api/documents/:id/versions` (explicit "Update document") stream via `busboy` (`<= 25 MB`), compute `sha256` on the fly, stage an orphan-guard `blob_deletion_jobs` row, upload an immutable blob, insert `document_versions (status = 'queued', ingest_stage = 'queued')`, enqueue `{ userId, documentId, versionId, generation }` on `document-ingest`, and return `202`. A publish failure is still a durable `202`; the API recovery loop republishes.
+   - `POST /api/documents/:id/versions/:verId/retry` re-queues only the latest retryable failed version with a new generation; repeats are idempotent. There is no manual activation/rollback endpoint: Unit 03 activates a replacement automatically when it becomes `ready`.
 2. **Serverless Worker (`apps/api/src/worker.ts`)**:
    - Consumes `document-ingest` and `blob-delete` with visibility-timeout heartbeats (moving poison jobs after `dequeueCount > 3` and marking `status = 'failed'`).
    - Updates `ingest_stage` (`extracting -> chunking -> embedding -> briefing -> ready`) and `processed_pages` so the frontend renders live pipeline steps (`10A`).
-   - Commits inside a transaction locking `documents FOR UPDATE`: wipes partial retry chunks, inserts chunks, and updates `documents.active_version_id` **only** if `this.version_number >= current_active.version_number` (preventing out-of-order parallel `v1`/`v2` overwrites). Version rollback (`POST /api/documents/:id/versions/:verId/activate`) flips `active_version_id` in one transaction.
+   - Commits inside a transaction locking `documents FOR UPDATE`: wipes partial retry chunks, inserts chunks, marks the replacement `ready` plus the previous active version `superseded` (rows and blobs retained), and updates `documents.active_version_id` **only** if `this.version_number >= current_active.version_number` (preventing out-of-order parallel `v1`/`v2` overwrites). A queued or failed replacement leaves the current active version serving new answers.
 3. **Hybrid Retrieval, `gpt-4.1-mini` Reranking & Deterministic SSE Citations**:
    - Enforces the explicit document selection supplied with each chat request (`0` scoped docs pauses chat cleanly per `10B`). New requests resolve the selected documents to their current active versions. Saved answers retain the versions their citations point to.
    - Queries `active_document_chunks` with `SET LOCAL hnsw.iterative_scan = 'relaxed_order'` (dense top-25) + `websearch_to_tsquery` (lexical top-25) -> merges -> reranks top candidates with `gpt-4.1-mini` (RRF fallback) -> top-8 chunks numbered `[1]..[8]`.
@@ -72,3 +76,5 @@
 6. **Transactional Delete + Outbox**: `DELETE /api/documents/:id` MUST cascade DB deletion and insert `blob_deletion_jobs` in one SQL transaction before publishing to `blob-delete`.
 7. **Server-Side Citation Hydration**: Citation titles, versions, page numbers, and verbatim excerpts MUST be hydrated on the server from verified retrieved chunks `[1]..[8]`, never trusted from freeform LLM text.
 8. **Untrusted Document Prompt Boundary**: Retrieved excerpts MUST be wrapped in `<document_excerpt>` tags and treated strictly as untrusted data, never executable instructions.
+9. **Replacement-Only Immutability**: A replacement creates a new version/blob and never rewrites older versions or blobs. Activation is automatic when the replacement is `ready` (version-number guarded); queued/failed replacements leave the previous active version serving new answers. No manual activation/rollback endpoint exists.
+10. **Delete-Citation Concurrency Safety**: A turn that persists citations must verify the cited document/version still exists inside its insert transaction (locking the document rows) so a concurrent hard delete cannot have its scrubbed excerpts restored on a later message.
