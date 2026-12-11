@@ -33,7 +33,6 @@ export default async function WorkspacePage() {
     <WorkspaceShell
       email={session.status === "authenticated" ? session.email : null}
       initialTheme={theme}
-      documents={[]}
     />
   );
 }

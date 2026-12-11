@@ -198,6 +198,8 @@ Keep `pnpm --filter @rag/web typecheck`, `pnpm --filter @rag/web test`, and `pnp
 
 Units 02 and 03 own the contract. Wire these only after that contract is verified. Do not invent client DTOs or call these routes now.
 
+> **Live vault slice (implemented in the web app):** the items below are now wired in `apps/web` against the verified Unit 02 contract — real catalog load through `apps/web/src/lib/api`, per-file check-upload preflight with Update / Keep as separate / Cancel, bounded visible-page polling, retry for latest failed+retryable versions, and delete with the required confirmation copy. Ask remains disabled (Unit 07). Verified with `pnpm --filter @rag/shared build`, `pnpm --filter @rag/web typecheck`, and `pnpm --filter @rag/web test`; no browser verification was run for this slice.
+
 - Preflight `POST /api/documents/check-upload` before any store: normalized filename stem, size `<= 25 MB`, page count `<= 150`, password-protected PDFs rejected with `This PDF is password-protected. Choose an unlocked copy.`
 - One file per multipart request, taken from a user-selected batch. Each file reports its own `Preparing` / `Ready` / `Failed` outcome. Ready files stay usable while others finish.
 - A matching stem asks `Update` versus `Keep as separate` as two distinct actions. Cancel stores nothing.
