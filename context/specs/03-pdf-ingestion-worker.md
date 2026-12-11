@@ -100,3 +100,6 @@ Unchanged from the extraction slice: markdown heading paths, text line spans, CS
 - Integration: Azurite queues + Postgres disposable DBs (`rag_why_test_*`), upload → receive → `ready`, `source_excerpt` ≠ `text`, stale generation no-op, single claim winner, transient provider retry on same generation, pop-receipt renew, out-of-order activation guard, delete during processing (`noop_ack` only — not `leave`), user retry resets claim columns.
 - **Atomic transaction**: Postgres integration test runs `completeIngestVersion` inside a transaction and throws before commit; version must stay non-`ready` and pre-seeded `document_chunks` rows must be unchanged after rollback.
 - Extraction unit tests remain in `extract-and-chunk.*.test.ts` with injected Vision fixtures.
+## Compiled-process verification
+
+The production Next.js path, Express, both compiled worker processes, real Azurite queues and blobs, and disposable PostgreSQL passed the upload, ready brief, replacement, historical file, hard delete, and purge flow. A deterministic local HTTP provider supplied embeddings and brief responses through the Azure-format adapter. Real provider quality and live OCR remain Azure acceptance checks.

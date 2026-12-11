@@ -34,14 +34,15 @@ Update this file after every meaningful implementation change.
 
 - **Unit 03 worker**: Migration `0002_ingest_worker.sql` adds claim fencing and a separate citable `source_excerpt`. The ingest consumer renews queue visibility and the Postgres lease, retains the latest queue receipt, and publishes chunks, brief, and automatic activation in one transaction. Azurite and PostgreSQL tests cover duplicate and stale delivery, retry, delete during ingestion, rollback, and replacement ordering with an injected provider.
 
+- **Compiled worker smoke**: The public Next.js API path, actual ingest and purge processes, disposable PostgreSQL and Azurite, and a local deterministic Azure-format model endpoint completed upload → ready brief → v2 activation → old v1 file access → hard delete → blob purge. A second migration run left exactly three migration records. Integrated typecheck, all 205 tests, and production build passed.
+
 ## In Progress
-- Verify the compiled ingest and purge processes against the public web origin and local dependencies.
 - Unit 04 retrieval ranking and evidence checks.
 - Unit 07 workspace and conversation wiring, including the Source Inspector browser check.
 
 ## Next Up
 
-- Verify upload-to-brief through the real Unit 03 worker, then connect Unit 07 chat to the vault.
+- Finish the Unit 04 chat API and connect Unit 07 chat to the vault.
 
 ## Open Questions
 
