@@ -8,7 +8,7 @@ Update this file after every meaningful implementation change.
 
 ## Current Goal
 
-- Ready to draft `context/specs/01-db-and-better-auth.md` and implement `Unit 01` on user go-ahead.
+- Unit 01 design captured in `context/specs/01-db-and-better-auth.md` for review before implementation.
 
 ## Completed
 

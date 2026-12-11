@@ -33,7 +33,7 @@
 ## Storage Model
 
 - **PostgreSQL (`user`, `session`, `account`, `verification`, `documents`, `document_versions`, `document_chunks`, `conversations`, `messages`, `blob_deletion_jobs`)**:
-  - Stores auth records, document lineage (`documents.active_version_id`), version preparation status (`queued | processing | ready | superseded | failed`, retryability), chunk text + source location metadata (`page_start/end`, `line_start/end`, `row_start/end`, `extraction_source: 'verbatim' | 'vision_extracted'`), 1536-d embeddings, `tsvector` columns, per-message scope + citation snapshots, and blob-deletion outbox rows.
+  - Stores auth records, document lineage (`documents.active_version_id`), version preparation status (`queued | processing | ready | superseded | failed`, retryability), chunk text + source location metadata (`page_start/end`, `line_start/end`, `row_start/end`, `extraction_source: 'verbatim' | 'vision_extracted'`), 1536-d embeddings, `tsvector` columns, per-message citation snapshots tied to the original document version, and blob-deletion outbox rows.
   - On hard delete (`DELETE /api/documents/:id`), the same SQL transaction cascades `documents -> document_versions -> document_chunks`, marks matching `messages.citations` entries as `sourceDeleted: true` while scrubbing their stored `verbatimQuote` text (so nothing taken from a deleted document lingers), and inserts `blob_deletion_jobs`.
   - Raw file binaries are never stored in Postgres `bytea`.
 - **Azure Blob Storage & Queues (`Azurite` locally via `UseDevelopmentStorage=true`, `ragwhystoredn2612` in cloud)**:
@@ -57,7 +57,7 @@
    - Updates `ingest_stage` (`extracting -> chunking -> embedding -> briefing -> ready`) and `processed_pages` so the frontend renders live pipeline steps (`10A`).
    - Commits inside a transaction locking `documents FOR UPDATE`: wipes partial retry chunks, inserts chunks, and updates `documents.active_version_id` **only** if `this.version_number >= current_active.version_number` (preventing out-of-order parallel `v1`/`v2` overwrites). Version rollback (`POST /api/documents/:id/versions/:verId/activate`) flips `active_version_id` in one transaction.
 3. **Hybrid Retrieval, `gpt-4.1-mini` Reranking & Deterministic SSE Citations**:
-   - Enforces explicit chat scoping (`0` scoped docs pauses chat cleanly per `10B`).
+   - Enforces the explicit document selection supplied with each chat request (`0` scoped docs pauses chat cleanly per `10B`). New requests resolve the selected documents to their current active versions. Saved answers retain the versions their citations point to.
    - Queries `active_document_chunks` with `SET LOCAL hnsw.iterative_scan = 'relaxed_order'` (dense top-25) + `websearch_to_tsquery` (lexical top-25) -> merges -> reranks top candidates with `gpt-4.1-mini` (RRF fallback) -> top-8 chunks numbered `[1]..[8]`.
    - Model emits a single status header line (`STATUS: ANSWERED | ABSTAINED | CONFLICT`) followed by raw Markdown prose/tables citing `[1]..[8]`. Server parses the header, streams Markdown deltas smoothly over SSE, and hydrates final `CitationSnapshot[]` strictly from server-held chunk metadata `[1]..[8]`.
 

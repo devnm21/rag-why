@@ -27,7 +27,7 @@
 ## Express API Routes (`apps/api`)
 
 - Validate `req.body`, `req.params`, and `req.query` using shared Zod schemas via a reusable `validateRequest` middleware before executing controller logic.
-- Enforce `requireAuth` on every `/api/*` route except `/api/health` and `/api/auth/{signup,login}`.
+- Enforce `requireAuth` on application API routes that access private data. Keep `/api/health` public and let Better Auth handle session checks for its own endpoints under `/api/auth/*splat`.
 - Return consistent JSON error shapes: `{ error: { code: string, message: string, details?: unknown } }` mapped cleanly via a centralized Express 5 error middleware.
 - Return `404` (never `403`) whenever a requested document, version, blob, or conversation ID does not exist under `req.user.id`.
 

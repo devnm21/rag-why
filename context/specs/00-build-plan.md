@@ -14,8 +14,8 @@ Unit specs (`context/specs/NN-*.md`) are generated **just-in-time** immediately 
 - **Spec**: `context/specs/01-db-and-better-auth.md` (drafted just before implementation)
 - **Boundary**: `packages/shared`, `apps/api/src/{db,auth,repos}`
 - **Builds**:
-  - Shared Zod schemas & TypeScript unions (`DocumentVersionStatus`, `AnswerStatus`, `ExtractionSource`, `SourceLocation`, `CitationSnapshot`, `TurnScopeSnapshot`, `ApiErrorEnvelope`).
-  - Drizzle PostgreSQL schema + idempotent SQL migration: `Better Auth` tables (`user`, `session`, `account`, `verification`), domain tables (`documents`, `document_versions`, `document_chunks` with PDF page / MD-TXT line / CSV row locations + `extraction_source` + HNSW/GIN/B-tree indexes, `blob_deletion_jobs`, `conversations`, `messages` with per-turn scope snapshot), and `active_document_chunks` SQL view.
+  - Shared Zod schemas & TypeScript unions (`DocumentVersionStatus`, `AnswerStatus`, `ExtractionSource`, `SourceLocation`, `CitationSnapshot`, `ApiErrorEnvelope`).
+  - Drizzle PostgreSQL schema + idempotent SQL migration: `Better Auth` tables (`user`, `session`, `account`, `verification`), domain tables (`documents`, `document_versions`, `document_chunks` with PDF page / MD-TXT line / CSV row locations + `extraction_source` + HNSW/GIN/B-tree indexes, `blob_deletion_jobs`, `conversations`, `messages` with versioned citations), and `active_document_chunks` SQL view.
   - `Better Auth` mounted on Express 5 (`/api/auth/*splat` before `express.json()`), `requireAuth` middleware, and `userId`-first base repository helpers.
 - **Depends on**: Baseline.
 - **Done when**: Migrations apply cleanly on `pgvector:pg16`, and Vitest + Supertest prove signup/signin/signout/session lifecycle, `active_document_chunks` version filtering, `ON DELETE CASCADE`, and `404` cross-tenant isolation.
@@ -88,7 +88,7 @@ Unit specs (`context/specs/NN-*.md`) are generated **just-in-time** immediately 
 - **Spec**: `context/specs/07-ui-chat-and-inspector.md`
 - **Boundary**: `apps/web/src/components/{chat,inspector}`
 - **Builds**:
-  - Streaming chat thread showing each turn's actual used scope, scrollable `tabular-nums` table regions with citations, interactive `[1]` pills, `aria-live` completion announcements, and `Answer interrupted` -> **Retry question** replacement flow.
+  - Streaming chat thread with original cited versions, scrollable `tabular-nums` table regions with citations, interactive `[1]` pills, `aria-live` completion announcements, and `Answer interrupted` -> **Retry question** replacement flow.
   - Exact `12 · Revised Handoff` answer states: `Abstained` (*"I couldn't find enough evidence in the selected documents to answer this."* + what's missing), `Conflict Flagged` (both sources/dates cited + inspectable), `v1 (superseded)`, and `Source deleted` (excerpt unavailable).
   - Right **Source Inspector** drawer: header with `filename + cited version + location` (PDF `p. N`, MD heading + lines, TXT lines, CSV rows), excerpt card (*Extracted text* label on Vision tables), **Open source**, `pdfjs` (`react-pdf`) page view with quote highlight + *"Preview unavailable"* fallback, and focus/scroll restoration on close (`×`/`Esc`/back).
 - **Depends on**: Unit 04, Unit 06.
