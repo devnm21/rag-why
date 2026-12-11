@@ -1,3 +1,7 @@
+import { createRequire } from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { assertNever } from "@rag/shared";
 import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { ExtractionFailedError } from "../errors.js";
 import type { PreparedUnit, VisionExtractor } from "../types.js";
@@ -12,6 +16,10 @@ const IMAGE_OP_IDS = new Set<number>([
   OPS.paintXObject,
 ]);
 
+const require = createRequire(fileURLToPath(import.meta.url));
+const pdfjsPackageJson = require.resolve("pdfjs-dist/package.json");
+const standardFontDataUrl = `${path.join(path.dirname(pdfjsPackageJson), "standard_fonts")}${path.sep}`;
+
 export async function extractPdfUnits(
   bytes: Uint8Array,
   vision: VisionExtractor | undefined,
@@ -21,6 +29,7 @@ export async function extractPdfUnits(
     const loadingTask = getDocument({
       data: new Uint8Array(bytes),
       isEvalSupported: false,
+      standardFontDataUrl,
     });
     pdf = await loadingTask.promise;
   } catch {
@@ -124,19 +133,21 @@ export async function extractPdfUnits(
             inheritedHeader,
             pageNumber,
           );
-          const headerBlock = parsed.headerBlock ?? undefined;
+          const continuationHeader =
+            parsed.headerBlock ?? parsed.inheritedRetrievalHeaderBlock ?? undefined;
           units.push({
             sourceExcerpt: parsed.sourceExcerpt,
             extractionSource: "vision_extracted",
             location: { kind: "pdf", pageStart: pageNumber, pageEnd: pageNumber },
-            continuationRetrievalOnlyPrefix: headerBlock,
+            retrievalOnlyPrefix: parsed.inheritedRetrievalHeaderBlock ?? undefined,
+            continuationRetrievalOnlyPrefix: continuationHeader,
           });
           inheritedHeader = parsed.localHeaderCells ?? inheritedHeader;
         }
         break;
       }
       default:
-        break;
+        assertNever(treatment);
     }
   }
 

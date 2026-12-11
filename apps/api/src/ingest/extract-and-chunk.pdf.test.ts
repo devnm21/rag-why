@@ -1,3 +1,4 @@
+import { loadImage } from "@napi-rs/canvas";
 import { describe, expect, it, vi } from "vitest";
 import { SourceLocationSchema } from "@rag/shared";
 import { extractAndChunk } from "./extract-and-chunk.js";
@@ -12,6 +13,25 @@ import {
 
 function visionReturning(markdown: string): VisionExtractor {
   return vi.fn(async () => ({ markdown }));
+}
+
+async function pngHasNonWhitePixels(png: Uint8Array): Promise<boolean> {
+  const image = await loadImage(png);
+  const { createCanvas } = await import("@napi-rs/canvas");
+  const canvas = createCanvas(image.width, image.height);
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(image, 0, 0);
+  const { data } = ctx.getImageData(0, 0, image.width, image.height);
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i] ?? 255;
+    const g = data[i + 1] ?? 255;
+    const b = data[i + 2] ?? 255;
+    const a = data[i + 3] ?? 0;
+    if (a > 0 && (r < 250 || g < 250 || b < 250)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 describe("extractAndChunk PDF", () => {
@@ -57,10 +77,28 @@ describe("extractAndChunk PDF", () => {
     const call = vi.mocked(vision).mock.calls[0]?.[0];
     expect(call?.reason).toBe("sparse_image");
     expect(call?.png.length).toBeGreaterThan(100);
+    expect(await pngHasNonWhitePixels(call?.png ?? new Uint8Array())).toBe(true);
     const chunk = result.chunks[0];
     expect(chunk?.extractionSource).toBe("vision_extracted");
     expect(chunk?.highlightable).toBe(false);
     expect(chunk?.location).toEqual({ kind: "pdf", pageStart: 1, pageEnd: 1 });
+  });
+
+  it("native text table PNG passed to vision contains rendered text pixels", async () => {
+    const tableMd = `| ColA | ColB |\n| --- | --- |\n| 1 | 2 |`;
+    const vision = visionReturning(tableMd);
+    const bytes = buildMinimalPdf([
+      nativeTablePage([
+        ["ColA", "ColB"],
+        ["1", "2"],
+        ["3", "4"],
+        ["5", "6"],
+      ]),
+    ]);
+    await extractAndChunk({ filename: "table.pdf", bytes, format: "pdf", vision });
+    const png = vi.mocked(vision).mock.calls[0]?.[0].png;
+    expect(png).toBeDefined();
+    expect(await pngHasNonWhitePixels(png ?? new Uint8Array())).toBe(true);
   });
 
   it("native text table triggers table_structure vision", async () => {
@@ -79,7 +117,7 @@ describe("extractAndChunk PDF", () => {
     expect(vi.mocked(vision).mock.calls[0]?.[0].reason).toBe("table_structure");
   });
 
-  it("adjacent pages: matching headers do not double-prepend inherited header", async () => {
+  it("adjacent pages: inherited header appears once in page 2 retrievalText but not excerpt", async () => {
     const page1 = `| H1 | H2 |\n| --- | --- |\n| a | b |`;
     const page2 = `| a2 | b2 |`;
     const vision = vi.fn(async (input) => {
@@ -110,8 +148,46 @@ describe("extractAndChunk PDF", () => {
     const page2Chunk = result.chunks.find(
       (c) => c.location.kind === "pdf" && c.location.pageStart === 2,
     );
-    expect(page2Chunk?.retrievalText.includes("| H1 | H2 |")).toBe(false);
+    expect(page2Chunk?.retrievalText).toContain("| H1 | H2 |");
+    expect(page2Chunk?.retrievalText.match(/\| H1 \| H2 \|/g)?.length).toBe(1);
     expect(page2Chunk?.sourceExcerpt).not.toContain("H1");
+    expect(page2Chunk?.location).toEqual({ kind: "pdf", pageStart: 2, pageEnd: 2 });
+  });
+
+  it("adjacent pages: repeating local header is not doubled with inherited header", async () => {
+    const page1 = `| H1 | H2 |\n| --- | --- |\n| a | b |`;
+    const page2 = `| H1 | H2 |\n| --- | --- |\n| a2 | b2 |`;
+    const vision = vi.fn(async (input) => {
+      if (input.pageNumber === 1) {
+        return { markdown: page1 };
+      }
+      return { markdown: page2 };
+    });
+    const bytes = buildMinimalPdf([
+      nativeTablePage([
+        ["H1", "H2"],
+        ["a", "b"],
+        ["c", "d"],
+        ["e", "f"],
+      ]),
+      nativeTablePage([
+        ["H1", "H2"],
+        ["a2", "b2"],
+        ["c2", "d2"],
+        ["e2", "f2"],
+      ]),
+    ]);
+    const result = await extractAndChunk({
+      filename: "match-header.pdf",
+      bytes,
+      format: "pdf",
+      vision,
+    });
+    const page2Chunk = result.chunks.find(
+      (c) => c.location.kind === "pdf" && c.location.pageStart === 2,
+    );
+    expect(page2Chunk?.retrievalText.match(/\| H1 \| H2 \|/g)?.length).toBe(1);
+    expect(page2Chunk?.sourceExcerpt).toContain("| H1 | H2 |");
   });
 
   it("mismatched local header wins; inherited absent from page 2 retrieval and excerpt", async () => {

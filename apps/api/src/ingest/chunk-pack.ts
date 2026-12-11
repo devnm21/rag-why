@@ -28,14 +28,26 @@ function expandOversizedUnits(units: PreparedUnit[], maxTokens: number): Expande
   return out;
 }
 
+function markdownHeadingLine(units: ExpandedUnit[]): string | null {
+  const first = units[0];
+  if (first?.location.kind === "markdown" && first.location.heading !== undefined) {
+    return `Heading: ${first.location.heading}`;
+  }
+  return null;
+}
+
 function buildRetrievalText(
   fileLine: string | null,
   units: ExpandedUnit[],
 ): { retrievalText: string; sourceExcerpt: string } {
-  const excerpt = units.map((u) => u.sourceExcerpt).join("\n\n");
+  const excerpt = units.map((u) => u.sourceExcerpt).join("\n");
   const prefixParts: string[] = [];
   if (fileLine) {
     prefixParts.push(fileLine);
+  }
+  const headingLine = markdownHeadingLine(units);
+  if (headingLine) {
+    prefixParts.push(headingLine);
   }
   const unitPrefix = units.find((u) => u.retrievalOnlyPrefix)?.retrievalOnlyPrefix;
   if (unitPrefix) {

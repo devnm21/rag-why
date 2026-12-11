@@ -87,7 +87,7 @@ Invariant: `highlightable === (extractionSource === "verbatim")`. Vision text is
 
 ## PDF
 
-Use `pdfjs-dist/legacy/build/pdf.mjs` with `disableWorker: true` and `isEvalSupported: false`. Read text from `getTextContent`. Coordinates are PDF user space (`transform[4]` is x, `transform[5]` is y). Higher y is higher on the page.
+Use `pdfjs-dist/legacy/build/pdf.mjs` with `isEvalSupported: false` and `standardFontDataUrl` set to the filesystem `standard_fonts` directory (trailing path separator, resolved from the installed `pdfjs-dist` package). Pdfjs 4.10’s legacy Node build does not expose `disableWorker`; do not set it. Read text from `getTextContent`. Coordinates are PDF user space (`transform[4]` is x, `transform[5]` is y). Higher y is higher on the page.
 
 Reconstruct prose in reading order: cluster items into lines by y, sort each line by x, then sort lines from top to bottom. Join words on a line with a single space and lines with `\n`.
 

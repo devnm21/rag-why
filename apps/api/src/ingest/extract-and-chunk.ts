@@ -27,6 +27,8 @@ export async function extractAndChunk(input: {
     maxTokens: input.chunking?.maxTokens ?? DEFAULT_CHUNKING.maxTokens,
   };
 
+  assertValidIngestFormat(input.format);
+
   const format = input.format;
   let pageCount: number | undefined;
 
@@ -54,7 +56,7 @@ export async function extractAndChunk(input: {
       prepared = extractCsvUnits(decoder.decode(input.bytes));
       break;
     default:
-      assertNever(format);
+      return assertNever(format);
   }
 
   const chunks =

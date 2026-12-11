@@ -63,13 +63,10 @@ export function buildMinimalPdf(pages: PdfPageSpec[]): Uint8Array {
   );
 
   if (needsImage) {
-    const raw = new Uint8Array([255, 0, 0]);
-    const hex = Array.from(raw)
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join("");
+    const hexStream = "ff0000>\n";
     addObject(
       imageId,
-      `<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Length ${raw.length} >>\nstream\n${String.fromCharCode(...raw)}\nendstream`,
+      `<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Length ${hexStream.length} /Filter /ASCIIHexDecode >>\nstream\n${hexStream}endstream`,
     );
   }
 

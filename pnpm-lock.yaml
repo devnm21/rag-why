@@ -21,7 +21,7 @@ importers:
         specifier: ^1.7.30
         version: 1.7.30(@better-auth/core@1.7.30(@better-auth/utils@0.5.2)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@3.25.76))(jose@6.3.1)(kysely@0.29.9)(nanostores@1.5.5))(@better-auth/utils@0.5.2)(drizzle-orm@0.45.4(@types/pg@8.23.1)(kysely@0.29.9)(pg@8.23.1))
       '@napi-rs/canvas':
-        specifier: ^0.1.65
+        specifier: 0.1.65
         version: 0.1.65
       '@rag/shared':
         specifier: workspace:*

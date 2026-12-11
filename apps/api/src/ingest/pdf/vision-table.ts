@@ -10,6 +10,8 @@ export type ParsedTable = {
   /** Citation evidence only; excludes inherited headers from a prior page. */
   sourceExcerpt: string;
   headerBlock: string | null;
+  /** Header + separator from inherited cells only; retrievalText, not sourceExcerpt. */
+  inheritedRetrievalHeaderBlock: string | null;
 };
 
 function normalizeCell(raw: string): string {
@@ -111,11 +113,15 @@ export function parseVisionMarkdownTable(
   const bodyOnly = bodyLines.join("\n");
   const usedInheritedOnly = headerBlock === null && inheritedHeaderCells !== null;
   const sourceExcerpt = usedInheritedOnly ? bodyOnly : fullMarkdown;
+  const inheritedRetrievalHeaderBlock = usedInheritedOnly
+    ? `${headerLine}\n${sepLine}`
+    : null;
 
   return {
     localHeaderCells: headerBlock !== null ? headerCells : null,
     markdown: fullMarkdown,
     sourceExcerpt,
     headerBlock,
+    inheritedRetrievalHeaderBlock,
   };
 }
