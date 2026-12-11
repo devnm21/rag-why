@@ -52,6 +52,10 @@
 - **Compose order**: `migrate` waits for healthy `postgres`; `bootstrap` waits for healthy `azurite`. Those one-shots are independent. `api` and both workers start after both complete. `web` waits for a healthy `api`. Migrations run from `node dist/src/db/migrate.js` with SQL under `apps/api/dist/drizzle`. Default web publish is loopback `:3000`.
 - **Ingest worker** runs when a model provider is configured and leaves work queued otherwise. **Blob-delete worker** runs independently. Upload scratch uses the API container's writable filesystem.
 
+## Azure Deployment
+
+The deployment package under `deploy/azure` uses a public HTTPS web app and a private API app on Container Apps Consumption. The API stays running to recover pending dispatches. The two queue workers scale independently from zero. PostgreSQL 16 runs on a private subnet with the `vector` extension allowlisted. The package starts a compiled migration job and waits for it to succeed before rolling out the apps.
+
 ## Auth and Access Model
 
 - **Authentication**: `Better Auth` mounted at `/api/auth/*splat` before `express.json()`, storing sessions in Postgres via `drizzleAdapter(db, { provider: "pg" })` with `httpOnly` cookies.

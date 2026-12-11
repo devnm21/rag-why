@@ -1,6 +1,6 @@
 # ViralLens Document Chat (`rag-why`)
 
-Private, citation-grounded document chat. This README covers **local Docker** only. There is **no live demo URL** in this repository state.
+Private, citation-grounded document chat. Run the app locally with Docker or use the Azure Container Apps deployment package.
 
 ## Prerequisites
 
@@ -63,6 +63,10 @@ For custom local Postgres credentials that require URL encoding, set a matching 
 
 - Six-file context: `context/project-overview.md`, `context/architecture.md`, `context/specs/08-deploy-and-submission.md`
 - Two images: `Dockerfile.web` (Next standalone) and `Dockerfile.api` (API + workers + migrate + bootstrap commands)
+
+## Azure deployment
+
+The [Azure runbook](deploy/azure/README.md) covers building and publishing the two images, preparing the deployment inputs, and running the migration job before revealing the web app.
 
 ## Development without full compose
 

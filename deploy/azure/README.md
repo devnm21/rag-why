@@ -1,0 +1,107 @@
+# Azure deployment package (`deploy/azure`)
+
+**Status:** This folder is a reproducible infrastructure template and runbook only. **Nothing here has been deployed** from this worktree, and there is **no live application URL**.
+
+Local development remains **`docker compose up --build`** at the repo root.
+
+## What it provisions
+
+On the **create** path (`existingManagedEnvironmentId` and `existingPostgresResourceId` empty), the template may create:
+
+- VNet `10.40.0.0/16` with ACA (`10.40.0.0/27`) and Postgres (`10.40.1.0/28`) subnets (no NSG)
+- Private DNS zone `<namePrefix>.private.postgres.database.azure.com` linked to the VNet
+- PostgreSQL Flexible Server **16**, Burstable **Standard_B1ms**, **32 GB** storage (auto-grow off), **7-day** backup, HA disabled, private access, `azure.extensions=vector`, `require_secure_transport=ON`, database `rag_why`
+- User-assigned managed identity plus **AcrPull** (existing registry) and **Storage Queue Data Contributor** (existing storage account, scaler only)
+- External **Workload profiles** Container Apps environment (Consumption only), logs destination **none**, idle request timeout **30** minutes
+- Manual **migration job** (same digest-pinned API image as runtime; does not auto-run on deploy)
+- When `includeApps=true`: API (internal ingress), web (external HTTPS), ingest and blob-delete workers (no ingress, KEDA **azure-queue** with managed identity)
+
+**Intentionally not created:** NAT Gateway, public IPs, Application Gateway, Front Door, Key Vault, Log Analytics workspace, new storage account, new OpenAI account, ACR, NSG changes, storage firewall/retention/versioning changes.
+
+## Inputs (existing Azure resources)
+
+| Input | Purpose |
+| --- | --- |
+| Resource group (deployment target) | New network, Postgres, environment, identity, job, and apps. ACR and storage may live in another resource group; role assignments use each resource id's own scope. |
+| ACR + digest-pinned `apiImage` / `webImage` (`repo@sha256:<64 hex>`; tags rejected) | API, workers, migrate job share `apiImage`. Web image must be built with `API_INTERNAL_URL=http://<apiAppName>` (no port, path, or trailing slash)—same string at **build arg and runtime**. |
+| Storage account (name + resource ID) + connection string (secret, out-of-band) | Blob container `documents` and queues `document-ingest`, `document-ingest-poison`, `blob-delete` are ensured by `deploy.sh` (create-only). App uses connection string in env (not MI data plane). |
+| Azure OpenAI endpoint + API key (secret) | Deployments `gpt-4o`, `gpt-4.1-mini`, `text-embedding-3-small`, API version `2025-01-01-preview`. |
+| Auth secrets | `BETTER_AUTH_SECRET` (≥32 chars), runtime `BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL` both set to the **exact** public web origin `https://<webApp>.<env defaultDomain>` with **no trailing slash** (phase 2 override). |
+| `databaseUrl` (secret) or `postgresHostFqdn` + admin login/password | `deploy.sh` can assemble `postgresql://…:5432/rag_why?sslmode=require` with URL-encoded password into mode-`600` `.deploy-secrets.json` without printing it. |
+
+## Two-phase deployment order
+
+1. **`includeApps=false`** — network (if needed), Postgres (if needed), identity, roles, environment (if needed), migrate **job** definition (job does **not** start).
+2. Operator runs **`deploy.sh deploy`**, which:
+   - Refuses `parameters.example.json`, `EXAMPLE_NOT_A_SECRET`, or the example subscription id
+   - Writes secrets to `.deploy-secrets.json` (`chmod 600`)
+   - Phase-1 ARM deploy (`--mode Incremental` only)
+   - Create-only storage container/queues (public access off) using the connection string from the secrets file. An existing container or queue is left unchanged. A storage error stops the script before the migration job and before apps. Command output that contains a connection string is not printed.
+   - **Starts** the manual migration job, records that execution name, and polls it (name and status only) until `Succeeded` or about 35 minutes. Any other terminal status, or a timeout, exits before apps.
+   - Phase-2 ARM deploy with `includeApps=true` and `publicWebOrigin` set to the computed `https://<webAppName>.<defaultDomain>`
+
+Phase 2 is skipped automatically when migration fails; apps are not updated.
+
+## Public origin and internal API URL
+
+- Browser origin: `https://<webAppName>.<environmentDefaultDomain>` — supplied as API env at runtime, **not** baked into the web image (except `API_INTERNAL_URL`).
+- Inside the environment, the API is `http://<apiAppName>` on port 80 (Envoy → target port 4000). Internal ingress uses `allowInsecure: true` so uploads/SSE are not broken by HTTPS redirects.
+
+## Deletion and storage behavior (application vs account)
+
+Three separate facts:
+
+1. **App hard-delete** removes database rows and enqueues **blob-delete** work; superseded version blobs are kept on purpose.
+2. A **successful SDK delete** makes that blob absent to the application (a later read does not return those bytes).
+3. **Storage soft-delete or blob versioning**, if already enabled on the **existing** account, can still retain the physical bytes. This package does not read or change those retention settings. Superseded versions stay until the document is hard-deleted; that is separate from account-level retention.
+
+## Cost-bearing resources (create path)
+
+- Burstable Postgres B1ms, 32 GB, 7-day backup
+- API **minimum 1** replica (always on)
+- Web **min 0** by default (`webMinReplicas`)
+- Workers scale **0→3** on queue depth at **1 vCPU / 2 GiB** while a replica is running. API, web, and the migrate job request **0.5 vCPU / 1 GiB**.
+- Private DNS zone; platform-managed environment infrastructure
+
+NAT, premium ingress tiers, Log Analytics, Key Vault, new storage, and new OpenAI are **not** part of this package.
+
+## Prerequisites and blockers
+
+- **Contributor** on the deployment resource group, plus permission to create role assignments on the existing ACR and storage account (their own scopes)
+- Region **`eastus2` only** (`location` parameter)
+- Digest-pinned images already in ACR; web built with correct `API_INTERNAL_URL`
+- Storage firewall must already allow the operator and the ACA subnet (template does not change firewall)
+- Reusing an environment: must be **external**, workload-profiles **Consumption**, **eastus2**; template **does not modify** an existing environment. `deploy.sh` also requires `existingPostgresResourceId`, because a private server is created only together with the new ACA network.
+- Reusing Postgres: **v16**, private access, `vector` allowlisted, `require_secure_transport=ON`, database `rag_why`, DNS linked to the ACA VNet (no peering created here). Pass its resource id and a `databaseUrl` that already uses `sslmode=require`.
+- Postgres admin login must not be reserved (`azure_superuser`, `azure_pg_admin`, `admin`, `root`, `public`) — not enforceable in Bicep; validate manually
+- Ingress **request** timeout remains the platform default (**240s**); environment **idle** timeout is **30** minutes
+
+## Local checks (no Azure deploy)
+
+From repo root:
+
+```bash
+bash deploy/azure/check.sh
+```
+
+Runs `bash -n` on shell scripts, `az bicep build`, `az bicep lint`, and `check.mjs` policy validation on compiled JSON.
+
+## Operator entrypoint (live — not run in CI)
+
+```bash
+cp deploy/azure/parameters.example.json deploy/azure/parameters.local.json
+# edit parameters.local.json with real subscription RG, resource IDs, digests, and secrets
+
+bash deploy/azure/deploy.sh check
+bash deploy/azure/deploy.sh deploy --parameters deploy/azure/parameters.local.json --resource-group <your-rg>
+```
+
+Never commit `parameters.local.json` or `.deploy-secrets.json`.
+
+## Template limits
+
+- **ACR/storage scope:** `acr-pull-role.bicep` and `storage-queue-role.bicep` assign AcrPull and Storage Queue Data Contributor on the resource ids you pass, including another resource group. Bicep cannot place those assignments in the resource-group template itself. The deploying identity needs role-assignment write on those scopes.
+- **Reserved Postgres logins**, **digest-pinned images**, **`sslmode=require`**, storage-name/resource-id agreement, and the existing-environment/existing-Postgres pairing are checked by `deploy.sh` before a deployment. `check.mjs` checks the example file and the compiled template, not a live subscription.
+- **CPU values** are the strings `0.5` (API, web, migrate) and `1.0` (workers). Consumption accepts those sizes with `1Gi` and `2Gi`. The 2026-07-01 Bicep type marks `cpu` as `int`, so the template suppresses diagnostic BCP036.
+- The migrate job resource does not start during the infrastructure deployment. `deploy.sh` starts that execution only after the deployment succeeds, so a new database, `vector` allowlist, and TLS setting exist first. Do not start the job by hand while that deployment is still running. An existing Postgres server is not modified, including its password.
+- **Existing environment reuse** skips all VNet/environment properties; the template cannot assert the environment is external + Consumption workload profile.

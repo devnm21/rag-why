@@ -109,3 +109,7 @@ Planned target (documentation only — **no live URL**, no deployment in this un
 ## Combined local verification
 
 Built both images and started the isolated Compose project with the compiled ingest and purge processes, PostgreSQL and Azurite. A local deterministic model service exercised provider configuration without paid calls. The public origin passed signup and session retrieval, upload-to-ready, v2 activation while preserving v1, exact v1 byte ranges and HEAD length, hard delete and physical blob purge. A repeat run of the compiled migration command left three migrations applied. The API ran as uid 1000 with writable upload scratch, and the ingest process exited successfully with a clear message when run without model settings.
+
+## Azure deployment package
+
+The Bicep package in `deploy/azure/` deploys the private network, Postgres, Container Apps environment, and migration job first. After the migration succeeds, it creates the public web app, private API and independently scaled workers. The operator supplies digest-pinned images and the existing storage and AI resources. See [the runbook](../../deploy/azure/README.md) for exact inputs and verification.

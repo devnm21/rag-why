@@ -1,0 +1,47 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "location": { "value": "eastus2" },
+    "namePrefix": { "value": "ragwhyexample" },
+    "existingManagedEnvironmentId": { "value": "" },
+    "existingPostgresResourceId": { "value": "" },
+    "acrResourceId": {
+      "value": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-rag-why-example/providers/Microsoft.ContainerRegistry/registries/exampleacr"
+    },
+    "acrLoginServer": { "value": "example.azurecr.io" },
+    "storageAccountResourceId": {
+      "value": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-rag-why-example/providers/Microsoft.Storage/storageAccounts/examplestore"
+    },
+    "storageAccountName": { "value": "examplestore" },
+    "apiImage": {
+      "value": "example.azurecr.io/rag-why-api@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "webImage": {
+      "value": "example.azurecr.io/rag-why-web@sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    "managedEnvironmentName": { "value": "ragwhyexample-aca-env" },
+    "userAssignedIdentityName": { "value": "ragwhyexample-aca-mi" },
+    "migrateJobName": { "value": "ragwhyexample-migrate" },
+    "apiAppName": { "value": "ragwhyexample-api" },
+    "webAppName": { "value": "ragwhyexample-web" },
+    "ingestWorkerAppName": { "value": "ragwhyexample-ingest" },
+    "blobDeleteWorkerAppName": { "value": "ragwhyexample-blobdel" },
+    "publicWebOrigin": { "value": "https://example.invalid" },
+    "includeApps": { "value": false },
+    "webMinReplicas": { "value": 0 },
+    "postgresAdminLogin": { "value": "ragwhyadmin" },
+    "postgresAdminPassword": { "value": "EXAMPLE_NOT_A_SECRET" },
+    "betterAuthSecret": { "value": "EXAMPLE_NOT_A_SECRET" },
+    "storageConnectionString": { "value": "EXAMPLE_NOT_A_SECRET" },
+    "azureOpenAiApiKey": { "value": "EXAMPLE_NOT_A_SECRET" },
+    "databaseUrl": { "value": "EXAMPLE_NOT_A_SECRET" },
+    "azureOpenAiEndpoint": { "value": "https://example.openai.azure.com/" },
+    "postgresHostFqdn": {
+      "value": "ragwhyexample-pg.postgres.database.azure.com",
+      "metadata": {
+        "description": "Used only by deploy.sh to assemble databaseUrl when not supplied; not an ARM parameter."
+      }
+    }
+  }
+}
