@@ -2,7 +2,7 @@ import type { Auth } from "../auth/auth.js";
 import { requireAuth } from "../auth/require-auth.js";
 import type { AppEnv } from "../config/env.js";
 import type { Db } from "../db/index.js";
-import { publishIngestForVersion } from "../documents/dispatch.js";
+import { publishIngestForVersion, type PublishIngestFn } from "../documents/publish-ingest.js";
 import { contentDisposition, kindFromExtension, mimeTypeForKind } from "../documents/file-kind.js";
 import { loadDocumentSummaries, loadDocumentSummary } from "../documents/load-summary.js";
 import { planByteRange } from "../documents/range.js";
@@ -10,13 +10,13 @@ import { cleanupTempUpload, streamMultipartFile } from "../documents/upload-stre
 import { commitUploadedFile } from "../documents/upload-flow.js";
 import { validateUploadedFile } from "../documents/validate-upload.js";
 import { normalizeFilenameStem, suggestedTitle } from "../documents/filename.js";
+import { displayOriginalFilenameFromRow, mapDocumentSummary } from "../documents/summary.js";
 import { AppHttpError } from "../http/errors.js";
-import { paramId } from "../http/params.js";
+import { parseRouteIds } from "../http/validate-ids.js";
 import { requireTrustedOrigin } from "../http/trusted-origin.js";
 import {
   countDocumentsForUser,
   deleteDocumentWithCleanup,
-  findDocumentForUser,
   findVersionForUser,
   listDocumentsByStem,
   listVersionsForDocuments,
@@ -24,27 +24,24 @@ import {
 } from "../repos/documents.js";
 import type { StorageServices } from "../storage/services.js";
 import { Router, type Request, type Response, type NextFunction } from "express";
-import { extensionFromFilename } from "../documents/filename.js";
-import { mapDocumentSummary } from "../documents/summary.js";
 
 export type DocumentRoutesDeps = {
   db: Db;
   auth: Auth;
   appEnv: AppEnv;
   storage: StorageServices;
-  publishIngest?: typeof publishIngestForVersion;
+  publishIngest?: PublishIngestFn;
 };
 
 export function createDocumentRoutes(deps: DocumentRoutesDeps): Router {
   const router = Router();
-  const publish = deps.publishIngest ?? publishIngestForVersion;
+  const publishIngest = deps.publishIngest ?? publishIngestForVersion;
 
   router.use(requireAuth(deps.auth));
 
   router.get("/", async (req, res, next) => {
     try {
-      const userId = req.user!.id;
-      const documents = await loadDocumentSummaries(userId, deps.db);
+      const documents = await loadDocumentSummaries(req.user!.id, deps.db);
       res.status(200).json({ documents });
     } catch (error) {
       next(error);
@@ -53,8 +50,8 @@ export function createDocumentRoutes(deps: DocumentRoutesDeps): Router {
 
   router.get("/:id", async (req, res, next) => {
     try {
-      const userId = req.user!.id;
-      const summary = await loadDocumentSummary(userId, paramId(req.params, "id"), deps.db);
+      const { documentId } = parseRouteIds(req.params, { documentId: "id" });
+      const summary = await loadDocumentSummary(req.user!.id, documentId!, deps.db);
       if (!summary) {
         throw new AppHttpError(404, "NOT_FOUND", "Document not found");
       }
@@ -71,37 +68,30 @@ export function createDocumentRoutes(deps: DocumentRoutesDeps): Router {
   });
 
   router.post("/", ...mutate, (req, res, next) => {
-    void handleNewUpload(req, res, next, deps, publish);
+    void handleNewUpload(req, res, next, deps, publishIngest);
   });
 
   router.post("/:id/versions", ...mutate, (req, res, next) => {
-    void handleReplacementUpload(req, res, next, deps, publish);
+    void handleReplacementUpload(req, res, next, deps, publishIngest);
   });
 
   router.post("/:id/versions/:verId/retry", ...mutate, async (req, res, next) => {
     try {
       const userId = req.user!.id;
-      const documentId = paramId(req.params, "id");
-      const versionId = paramId(req.params, "verId");
-      const doc = await findDocumentForUser(userId, documentId, deps.db);
-      if (!doc) {
-        throw new AppHttpError(404, "NOT_FOUND", "Document not found");
-      }
-      const target = await findVersionForUser(userId, documentId, versionId, deps.db);
-      if (!target) {
-        throw new AppHttpError(404, "NOT_FOUND", "Document not found");
-      }
-      const updated = await deps.db.transaction(async (tx) =>
-        retryFailedVersion(userId, documentId, versionId, tx),
+      const { documentId, versionId } = parseRouteIds(req.params, { documentId: "id", versionId: "verId" });
+      const retryResult = await deps.db.transaction(async (tx) =>
+        retryFailedVersion(userId, documentId!, versionId!, tx),
       );
-      void publish(deps.db, deps.storage, {
-        id: updated.id,
-        documentId: updated.documentId,
-        userId: updated.userId,
-        ingestGeneration: updated.ingestGeneration,
-        ingestDispatchAttempts: updated.ingestDispatchAttempts,
-      });
-      const summary = await loadDocumentSummary(userId, documentId, deps.db);
+      if (retryResult.shouldPublish) {
+        await publishIngest(deps.db, deps.storage, {
+          id: retryResult.version.id,
+          documentId: retryResult.version.documentId,
+          userId: retryResult.version.userId,
+          ingestGeneration: retryResult.version.ingestGeneration,
+          ingestDispatchAttempts: retryResult.version.ingestDispatchAttempts,
+        });
+      }
+      const summary = await loadDocumentSummary(userId, documentId!, deps.db);
       if (!summary) {
         throw new AppHttpError(404, "NOT_FOUND", "Document not found");
       }
@@ -114,13 +104,9 @@ export function createDocumentRoutes(deps: DocumentRoutesDeps): Router {
   router.delete("/:id", ...mutate, async (req, res, next) => {
     try {
       const userId = req.user!.id;
-      const documentId = paramId(req.params, "id");
-      const doc = await findDocumentForUser(userId, documentId, deps.db);
-      if (!doc) {
-        throw new AppHttpError(404, "NOT_FOUND", "Document not found");
-      }
-      const { jobIds } = await deps.db.transaction((tx) =>
-        deleteDocumentWithCleanup(userId, documentId, doc.title, tx),
+      const { documentId } = parseRouteIds(req.params, { documentId: "id" });
+      const { jobIds } = await deps.db.transaction(async (tx) =>
+        deleteDocumentWithCleanup(userId, documentId!, tx),
       );
       for (const jobId of jobIds) {
         try {
@@ -199,7 +185,7 @@ async function handleNewUpload(
   res: Response,
   next: NextFunction,
   deps: DocumentRoutesDeps,
-  publish: DocumentRoutesDeps["publishIngest"],
+  publishIngest: PublishIngestFn,
 ): Promise<void> {
   let tempPath: string | undefined;
   try {
@@ -221,6 +207,7 @@ async function handleNewUpload(
       streamed.sha256,
       streamed.sizeBytes,
       { kind: "new" },
+      publishIngest,
     );
     res.status(202).json({ document: result.summary });
   } catch (error) {
@@ -235,11 +222,11 @@ async function handleReplacementUpload(
   res: Response,
   next: NextFunction,
   deps: DocumentRoutesDeps,
-  _publish: DocumentRoutesDeps["publishIngest"],
+  publishIngest: PublishIngestFn,
 ): Promise<void> {
   let tempPath: string | undefined;
   try {
-    const documentId = paramId(req.params, "id");
+    const { documentId } = parseRouteIds(req.params, { documentId: "id" });
     const streamed = await streamMultipartFile(req, deps.appEnv);
     tempPath = streamed.tempPath;
     const validated = await validateUploadedFile(streamed.tempPath, streamed.filename, deps.appEnv);
@@ -253,7 +240,8 @@ async function handleReplacementUpload(
       validated,
       streamed.sha256,
       streamed.sizeBytes,
-      { kind: "replacement", documentId },
+      { kind: "replacement", documentId: documentId! },
+      publishIngest,
     );
     res.status(202).json({ document: result.summary });
   } catch (error) {
@@ -265,16 +253,15 @@ async function handleReplacementUpload(
 
 async function serveVersionFile(req: Request, res: Response, deps: DocumentRoutesDeps): Promise<void> {
   const userId = req.user!.id;
-  const documentId = paramId(req.params, "id");
-  const versionId = paramId(req.params, "verId");
-  const version = await findVersionForUser(userId, documentId, versionId, deps.db);
+  const { documentId, versionId } = parseRouteIds(req.params, { documentId: "id", versionId: "verId" });
+  const version = await findVersionForUser(userId, documentId!, versionId!, deps.db);
   if (!version || !version.blobPath || version.sizeBytes == null) {
     throw new AppHttpError(404, "NOT_FOUND", "Document not found");
   }
-  const ext = extensionFromFilename(version.blobPath) ?? "bin";
+  const ext = version.blobPath.split(".").pop() ?? "bin";
   const kind = kindFromExtension(ext);
   const mime = mimeTypeForKind(kind);
-  const filename = version.blobPath.split("/").pop() ?? "file";
+  const filename = displayOriginalFilenameFromRow(version);
   const size = version.sizeBytes;
   const plan = planByteRange(req.headers.range, size);
 
@@ -303,8 +290,16 @@ async function serveVersionFile(req: Request, res: Response, deps: DocumentRoute
       return;
     }
     const stream = await deps.storage.blobs.openRange(version.blobPath, plan.start, count);
-    stream.on("error", () => res.destroy());
-    req.on("close", () => stream.destroy());
+    stream.on("error", () => {
+      if (!res.writableEnded) {
+        res.destroy();
+      }
+    });
+    res.on("close", () => {
+      if (!res.writableEnded) {
+        stream.destroy();
+      }
+    });
     stream.pipe(res);
     return;
   }
@@ -316,7 +311,15 @@ async function serveVersionFile(req: Request, res: Response, deps: DocumentRoute
     return;
   }
   const stream = await deps.storage.blobs.openRange(version.blobPath, 0, size);
-  stream.on("error", () => res.destroy());
-  req.on("close", () => stream.destroy());
+  stream.on("error", () => {
+    if (!res.writableEnded) {
+      res.destroy();
+    }
+  });
+  res.on("close", () => {
+    if (!res.writableEnded) {
+      stream.destroy();
+    }
+  });
   stream.pipe(res);
 }

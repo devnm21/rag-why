@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { DocumentSummary } from "@rag/shared";
 import type { AppEnv } from "../config/env.js";
 import type { Db } from "../db/index.js";
+import { documentVersions, documents } from "../db/domain-schema.js";
+import { and, eq, sql } from "drizzle-orm";
 import { AppHttpError } from "../http/errors.js";
 import {
   countDocumentsForUser,
@@ -12,15 +14,13 @@ import {
   lockUserQuota,
   nextVersionNumber,
 } from "../repos/documents.js";
-import { insertUploadOrphanGuard, retireOrphanGuard } from "../repos/outbox.js";
+import { hurryOrphanGuardPurge, insertUploadOrphanGuard, retireOrphanGuard } from "../repos/outbox.js";
 import type { StorageServices } from "../storage/services.js";
 import { versionBlobPath } from "./blob-path.js";
-import { publishIngestForVersion } from "./dispatch.js";
 import { loadDocumentSummary } from "./load-summary.js";
-import { normalizeFilenameStem, suggestedTitle } from "./filename.js";
+import { clientBasename, normalizeFilenameStem, suggestedTitle } from "./filename.js";
 import type { ValidatedUpload } from "./validate-upload.js";
-import { documentVersions } from "../db/domain-schema.js";
-import { and, eq } from "drizzle-orm";
+import type { PublishIngestFn } from "./publish-ingest.js";
 
 export type UploadCommitMode =
   | { kind: "new" }
@@ -37,21 +37,26 @@ export async function commitUploadedFile(
   sha256: string,
   sizeBytes: number,
   mode: UploadCommitMode,
+  publishIngest: PublishIngestFn,
 ): Promise<{ summary: DocumentSummary; versionId: string; generation: string }> {
   const documentId = mode.kind === "new" ? randomUUID() : mode.documentId;
   const versionId = randomUUID();
   const blobPath = versionBlobPath(userId, documentId, versionId, validated.ext);
+  const originalFilename = clientBasename(filename);
 
   await insertUploadOrphanGuard(db, { blobPath, versionId });
 
+  let blobUploaded = false;
   try {
     await storage.blobs.uploadFile(tempPath, blobPath);
+    blobUploaded = true;
   } catch (error) {
     console.error("[upload] blob write failed", error);
     throw new AppHttpError(500, "INTERNAL_ERROR", "Upload failed");
   }
 
-  await db.transaction(async (tx) => {
+  try {
+    await db.transaction(async (tx) => {
     if (mode.kind === "new") {
       await lockUserQuota(userId, tx);
       const count = await countDocumentsForUser(userId, tx);
@@ -74,6 +79,7 @@ export async function commitUploadedFile(
           sizeBytes,
           mimeType: validated.mimeType,
           sha256,
+          originalFilename,
           pageCount: validated.pageCount,
         },
       });
@@ -99,10 +105,21 @@ export async function commitUploadedFile(
       sizeBytes,
       mimeType: validated.mimeType,
       sha256,
+      originalFilename,
       pageCount: validated.pageCount,
     });
     await retireOrphanGuard(tx, versionId);
-  });
+    await tx
+      .update(documents)
+      .set({ updatedAt: sql`now()` })
+      .where(and(eq(documents.id, documentId), eq(documents.userId, userId)));
+    });
+  } catch (error) {
+    if (blobUploaded && error instanceof AppHttpError && error.status === 404) {
+      await hurryOrphanGuardPurge(db, versionId);
+    }
+    throw error;
+  }
 
   const versionRows = await db
     .select({
@@ -125,7 +142,7 @@ export async function commitUploadedFile(
     throw new AppHttpError(404, "NOT_FOUND", "Document not found");
   }
 
-  void publishIngestForVersion(db, storage, version);
+  await publishIngest(db, storage, version);
 
   return { summary, versionId, generation: version.ingestGeneration };
 }

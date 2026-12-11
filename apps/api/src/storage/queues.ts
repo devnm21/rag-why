@@ -41,8 +41,7 @@ export function createIngestQueue(connectionString: string, queueName: string): 
       await client.createIfNotExists();
     },
     async publish(message) {
-      const body = Buffer.from(JSON.stringify(message)).toString("base64");
-      await client.sendMessage(body);
+      await client.sendMessage(JSON.stringify(message));
     },
     async receiveBatch(maxMessages) {
       const response = await client.receiveMessages({ numberOfMessages: maxMessages });
@@ -65,8 +64,7 @@ export function createBlobDeleteQueue(connectionString: string, queueName: strin
       await client.createIfNotExists();
     },
     async publish(message) {
-      const body = Buffer.from(JSON.stringify(message)).toString("base64");
-      await client.sendMessage(body);
+      await client.sendMessage(JSON.stringify(message));
     },
     async receiveBatch(maxMessages, visibilityTimeout) {
       const response = await client.receiveMessages({
@@ -86,5 +84,13 @@ export function createBlobDeleteQueue(connectionString: string, queueName: strin
 }
 
 export function parseQueueBody(messageText: string): unknown {
-  return JSON.parse(Buffer.from(messageText, "base64").toString("utf8"));
+  try {
+    return JSON.parse(messageText);
+  } catch {
+    return JSON.parse(Buffer.from(messageText, "base64").toString("utf8"));
+  }
+}
+
+export function parseQueueBodyRaw(messageText: string): unknown {
+  return JSON.parse(messageText);
 }

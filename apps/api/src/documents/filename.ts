@@ -55,6 +55,10 @@ export function suggestedTitle(filename: string): string {
   return stem || base;
 }
 
+export function clientBasename(filename: string): string {
+  return basename(filename);
+}
+
 function basename(filename: string): string {
   const normalized = filename.replace(/\\/g, "/");
   const parts = normalized.split("/");

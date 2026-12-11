@@ -118,6 +118,7 @@ export type InsertVersionInput = {
   sizeBytes: number;
   mimeType: string;
   sha256: string;
+  originalFilename: string;
   pageCount: number | null;
 };
 
@@ -153,6 +154,7 @@ export async function insertVersionRow(tx: DbOrTx, version: InsertVersionInput):
       sizeBytes: version.sizeBytes,
       mimeType: version.mimeType,
       sha256: version.sha256,
+      originalFilename: version.originalFilename,
       pageCount: version.pageCount,
     });
   } catch (error) {
@@ -207,19 +209,51 @@ export async function findLatestVersion(
   return rows[0] ?? null;
 }
 
+export type RetryVersionResult = {
+  version: VersionRecord;
+  requeued: boolean;
+  shouldPublish: boolean;
+};
+
 export async function retryFailedVersion(
   userId: string,
   documentId: string,
   versionId: string,
   tx: DbOrTx,
-): Promise<VersionRecord> {
+): Promise<RetryVersionResult> {
+  const doc = await lockDocumentForUpdate(userId, documentId, tx);
+  if (!doc) {
+    throw new AppHttpError(404, "NOT_FOUND", "Document not found");
+  }
+
+  const targetRows = await tx
+    .select()
+    .from(documentVersions)
+    .where(
+      and(
+        eq(documentVersions.userId, userId),
+        eq(documentVersions.documentId, documentId),
+        eq(documentVersions.id, versionId),
+      ),
+    )
+    .limit(1);
+  if (targetRows.length === 0) {
+    throw new AppHttpError(404, "NOT_FOUND", "Document not found");
+  }
+
   const latest = await findLatestVersion(userId, documentId, tx);
   if (!latest || latest.id !== versionId) {
     throw new AppHttpError(409, "VERSION_NOT_LATEST", "Only the latest version can be retried");
   }
+
   if (latest.status === "queued" || latest.status === "processing") {
-    return latest;
+    return {
+      version: latest,
+      requeued: false,
+      shouldPublish: latest.ingestDispatchedAt == null,
+    };
   }
+
   if (latest.status !== "failed" || latest.retryable !== true) {
     throw new AppHttpError(409, "VERSION_NOT_RETRYABLE", "Version cannot be retried");
   }
@@ -245,13 +279,12 @@ export async function retryFailedVersion(
   if (!updated) {
     throw new AppHttpError(404, "NOT_FOUND", "Document not found");
   }
-  return updated;
+  return { version: updated, requeued: true, shouldPublish: true };
 }
 
 export async function deleteDocumentWithCleanup(
   userId: string,
   documentId: string,
-  title: string,
   tx: DbOrTx,
 ): Promise<{ jobIds: string[] }> {
   const doc = await lockDocumentForUpdate(userId, documentId, tx);
@@ -285,7 +318,7 @@ export async function deleteDocumentWithCleanup(
     }
   }
 
-  await scrubCitationsForDocument(tx, userId, documentId, title, versions);
+  await scrubCitationsForDocument(tx, userId, documentId, versions);
 
   await tx
     .update(documents)
@@ -301,10 +334,8 @@ async function scrubCitationsForDocument(
   tx: DbOrTx,
   userId: string,
   documentId: string,
-  _title: string,
   versions: VersionRecord[],
 ): Promise<void> {
-  const versionById = new Map(versions.map((v) => [v.id, v]));
   const rows = await tx
     .select({ id: messages.id, citations: messages.citations })
     .from(messages)
@@ -320,17 +351,17 @@ async function scrubCitationsForDocument(
       if (!parsed.success || parsed.data.documentId !== documentId) {
         return raw;
       }
+      if (parsed.data.sourceDeleted === true) {
+        return raw;
+      }
       changed = true;
-      const version = versionById.get(parsed.data.versionId);
-      const filename =
-        version?.blobPath?.split("/").pop() ?? parsed.data.filename;
       return {
         sourceDeleted: true as const,
         marker: parsed.data.marker,
         documentId: parsed.data.documentId,
         versionId: parsed.data.versionId,
         versionNumber: parsed.data.versionNumber,
-        filename,
+        filename: parsed.data.filename,
         title: parsed.data.title,
         location: parsed.data.location,
         extractionSource: parsed.data.extractionSource,

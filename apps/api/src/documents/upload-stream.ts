@@ -20,13 +20,27 @@ export async function streamMultipartFile(
   req: IncomingMessage,
   appEnv: AppEnv,
 ): Promise<StreamedUpload> {
+  const contentType = req.headers["content-type"];
+  if (!contentType || !contentType.toLowerCase().includes("multipart/form-data")) {
+    throw new AppHttpError(422, "INVALID_MULTIPART", "Expected multipart form data");
+  }
+
   const maxBytes = appEnv.MAX_UPLOAD_MB * 1024 * 1024;
   const tempPath = join(tmpdir(), `rag-upload-${randomUUID()}`);
   let aborted = false;
+  let unlinked = false;
+
+  const unlinkOnce = async () => {
+    if (unlinked) {
+      return;
+    }
+    unlinked = true;
+    await safeUnlink(tempPath);
+  };
 
   const abortCleanup = async () => {
     aborted = true;
-    await safeUnlink(tempPath);
+    await unlinkOnce();
   };
   req.once("aborted", () => {
     void abortCleanup();
@@ -44,12 +58,12 @@ export async function streamMultipartFile(
         return;
       }
       settled = true;
-      void safeUnlink(tempPath).finally(() => reject(error));
+      void unlinkOnce().finally(() => reject(error));
     };
 
     const busboy = Busboy({
       headers: req.headers,
-      limits: { files: 1, fileSize: maxBytes },
+      limits: { files: 1, fields: 0, fileSize: maxBytes },
     });
 
     let sawFile = false;
@@ -57,6 +71,7 @@ export async function streamMultipartFile(
     let sizeBytes = 0;
     const hash = createHash("sha256");
     let writeStream: ReturnType<typeof createWriteStream> | null = null;
+    let sizeLimited = false;
 
     busboy.on("file", (field, fileStream, info) => {
       if (field !== "file") {
@@ -72,29 +87,65 @@ export async function streamMultipartFile(
       sawFile = true;
       filename = info.filename || "upload.bin";
       writeStream = createWriteStream(tempPath);
+      writeStream.on("error", (err) => fail(err));
 
-      fileStream.on("data", (chunk: Buffer) => {
-        if (aborted) {
-          fileStream.destroy();
+      const pumpChunk = (chunk: Buffer) => {
+        if (aborted || !writeStream) {
           return;
         }
         sizeBytes += chunk.length;
         hash.update(chunk);
-        writeStream?.write(chunk);
+        const ok = writeStream.write(chunk);
+        if (!ok) {
+          fileStream.pause();
+          writeStream.once("drain", () => fileStream.resume());
+        }
+      };
+
+      fileStream.on("data", (chunk: Buffer) => {
+        if (aborted) {
+          fileStream.resume();
+          return;
+        }
+        pumpChunk(chunk);
       });
 
       fileStream.on("limit", () => {
-        fileStream.destroy();
+        sizeLimited = true;
+        fileStream.resume();
         fail(new AppHttpError(413, "FILE_TOO_LARGE", "File exceeds upload limit"));
+      });
+
+      fileStream.on("end", () => {
+        if (writeStream && !writeStream.writableEnded) {
+          writeStream.end();
+        }
       });
 
       fileStream.on("error", (err) => fail(err));
     });
 
-    busboy.on("error", (err) => fail(err));
+    busboy.on("field", () => {
+      fail(new AppHttpError(422, "INVALID_MULTIPART", "Unexpected form field"));
+    });
+
+    busboy.on("filesLimit", () => {
+      fail(new AppHttpError(422, "INVALID_MULTIPART", "Only one file is allowed"));
+    });
+
+    busboy.on("error", (err) => {
+      if (String(err).includes("Unexpected end of form")) {
+        fail(new AppHttpError(422, "INVALID_MULTIPART", "Invalid multipart body"));
+        return;
+      }
+      fail(err);
+    });
 
     busboy.on("finish", () => {
       void (async () => {
+        if (sizeLimited) {
+          return;
+        }
         if (!sawFile) {
           fail(new AppHttpError(422, "MISSING_FILE", "Multipart field file is required"));
           return;
@@ -104,8 +155,12 @@ export async function streamMultipartFile(
             res();
             return;
           }
-          writeStream.end(() => res());
-          writeStream.on("error", rej);
+          if (writeStream.writableFinished) {
+            res();
+            return;
+          }
+          writeStream.once("finish", () => res());
+          writeStream.once("error", rej);
         });
         if (aborted) {
           fail(new AppHttpError(422, "INVALID_MULTIPART", "Upload aborted"));

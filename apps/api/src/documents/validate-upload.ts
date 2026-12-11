@@ -1,10 +1,10 @@
-import { readFile } from "node:fs/promises";
 import type { DocumentFileKind } from "@rag/shared";
 import type { AppEnv } from "../config/env.js";
 import { AppHttpError } from "../http/errors.js";
 import { kindFromExtension } from "./file-kind.js";
 import { assertAllowedExtension } from "./filename.js";
 import { preflightPdf } from "./pdf-preflight.js";
+import { assertValidUtf8NoNul, readPdfHeader } from "./validate-text-stream.js";
 
 export type ValidatedUpload = {
   kind: DocumentFileKind;
@@ -22,9 +22,7 @@ export async function validateUploadedFile(
   const kind = kindFromExtension(ext);
 
   if (kind === "pdf") {
-    const header = await readFile(tempPath, { encoding: null, flag: "r" }).then((b) =>
-      b.subarray(0, 5).toString("ascii"),
-    );
+    const header = await readPdfHeader(tempPath);
     if (header !== "%PDF-") {
       throw new AppHttpError(422, "UNSUPPORTED_FILE_TYPE", "Unsupported file type");
     }
@@ -32,12 +30,7 @@ export async function validateUploadedFile(
     return { kind, ext, mimeType: "application/pdf", pageCount };
   }
 
-  const text = await readFile(tempPath, "utf8");
-  try {
-    Buffer.from(text, "utf8").toString("utf8");
-  } catch {
-    throw new AppHttpError(422, "UNSUPPORTED_FILE_TYPE", "File must be valid UTF-8");
-  }
+  await assertValidUtf8NoNul(tempPath);
 
   const mimeType =
     kind === "md"

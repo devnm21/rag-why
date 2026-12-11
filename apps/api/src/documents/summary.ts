@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type {
   DocumentBrief,
   DocumentSummary,
@@ -7,6 +8,19 @@ import type { documentVersions, documents } from "../db/domain-schema.js";
 
 type DocumentRow = typeof documents.$inferSelect;
 type VersionRow = typeof documentVersions.$inferSelect;
+
+const starterQuestionsSchema = z.array(z.string());
+
+export function displayOriginalFilenameFromRow(version: VersionRow): string {
+  if (version.originalFilename && version.originalFilename.length > 0) {
+    return version.originalFilename;
+  }
+  const fromPath = version.blobPath?.split("/").pop();
+  if (fromPath && fromPath.length > 0) {
+    return fromPath;
+  }
+  return `${version.id}.bin`;
+}
 
 export function mapVersionRow(version: VersionRow): DocumentVersionSummary {
   const failure =
@@ -24,6 +38,7 @@ export function mapVersionRow(version: VersionRow): DocumentVersionSummary {
     ingestStage: version.ingestStage,
     sizeBytes: version.sizeBytes ?? 0,
     mimeType: version.mimeType ?? "application/octet-stream",
+    originalFilename: displayOriginalFilenameFromRow(version),
     pageCount: version.pageCount,
     failure,
     createdAt: version.createdAt.toISOString(),
@@ -38,15 +53,15 @@ function briefFromActiveVersion(active: VersionRow | null): DocumentBrief | null
   if (!active.summary || !active.docType || !active.starterQuestions) {
     return null;
   }
-  const questions = active.starterQuestions as unknown;
-  if (!Array.isArray(questions) || questions.length === 0) {
+  const questions = starterQuestionsSchema.safeParse(active.starterQuestions);
+  if (!questions.success || questions.data.length === 0) {
     return null;
   }
   return {
     summary: active.summary,
     docType: active.docType,
     statedEffectiveDate: active.statedEffectiveDate,
-    starterQuestions: questions.filter((q): q is string => typeof q === "string"),
+    starterQuestions: questions.data,
   };
 }
 

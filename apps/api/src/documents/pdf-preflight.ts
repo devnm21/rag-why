@@ -1,4 +1,4 @@
-import { open } from "node:fs/promises";
+import { open, type FileHandle } from "node:fs/promises";
 import type { AppEnv } from "../config/env.js";
 import { AppHttpError } from "../http/errors.js";
 
@@ -9,6 +9,20 @@ let pdfjsPromise: Promise<PdfJsModule> | null = null;
 async function loadPdfJs(): Promise<PdfJsModule> {
   pdfjsPromise ??= import("pdfjs-dist/legacy/build/pdf.mjs");
   return pdfjsPromise;
+}
+
+async function readRange(handle: FileHandle, begin: number, end: number): Promise<Uint8Array> {
+  const length = end - begin;
+  const buffer = Buffer.alloc(length);
+  let offset = 0;
+  while (offset < length) {
+    const { bytesRead } = await handle.read(buffer, offset, length - offset, begin + offset);
+    if (bytesRead <= 0) {
+      throw new Error("Unexpected EOF while reading PDF range");
+    }
+    offset += bytesRead;
+  }
+  return new Uint8Array(buffer);
 }
 
 export async function preflightPdf(tempPath: string, appEnv: AppEnv): Promise<number> {
@@ -26,21 +40,22 @@ export async function preflightPdf(tempPath: string, appEnv: AppEnv): Promise<nu
   const pdfjs = await loadPdfJs();
   const transport = new pdfjs.PDFDataRangeTransport(fileSize, new Uint8Array());
   transport.requestDataRange = (begin: number, end: number) => {
-    void (async () => {
-      const length = end - begin;
-      const buffer = Buffer.alloc(length);
-      await handle.read(buffer, 0, length, begin);
-      transport.onDataRange(begin, new Uint8Array(buffer));
-    })().catch((error: unknown) => {
-      const message = error instanceof Error ? error.message : String(error);
-      console.error("[pdf-preflight] range read failed:", message);
-    });
+    void readRange(handle, begin, end)
+      .then((bytes) => {
+        transport.onDataRange(begin, bytes);
+      })
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        console.error("[pdf-preflight] range read failed:", message);
+      });
   };
 
+  let loadingTask: Awaited<ReturnType<PdfJsModule["getDocument"]>> | null = null;
   try {
-    const loadingTask = pdfjs.getDocument({
+    loadingTask = pdfjs.getDocument({
       range: transport,
       disableStream: true,
+      verbosity: 0,
     });
     const doc = await loadingTask.promise;
     const pageCount = doc.numPages;
@@ -54,6 +69,7 @@ export async function preflightPdf(tempPath: string, appEnv: AppEnv): Promise<nu
     }
     return pageCount;
   } catch (error) {
+    loadingTask?.destroy();
     await handle.close().catch(() => undefined);
     if (error instanceof AppHttpError) {
       throw error;
@@ -66,7 +82,6 @@ export async function preflightPdf(tempPath: string, appEnv: AppEnv): Promise<nu
     if (/password/i.test(message)) {
       throw new AppHttpError(422, "PDF_PASSWORD_PROTECTED", "PDF is password protected");
     }
-    console.error("[pdf-preflight] parse failed:", message);
     throw new AppHttpError(422, "PDF_CORRUPT", "PDF could not be parsed");
   }
 }

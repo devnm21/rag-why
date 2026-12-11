@@ -4,43 +4,16 @@ import {
   listDueBlobDeletionJobs,
   listUndispatchedIngestVersions,
   markBlobJobProcessed,
-  markIngestDispatched,
   recordBlobDeleteFailure,
-  recordIngestDispatchFailure,
 } from "../repos/outbox.js";
 import type { StorageServices } from "../storage/services.js";
 import { BlobDeleteMessageSchema, DocumentIngestMessageSchema, parseQueueBody } from "../storage/queues.js";
+import { publishIngestForVersion } from "./publish-ingest.js";
+
+export { publishIngestForVersion };
+export type { PublishIngestFn, IngestPublishTarget } from "./publish-ingest.js";
 
 const RECOVERY_BATCH = 20;
-
-export async function publishIngestForVersion(
-  db: Db,
-  storage: StorageServices,
-  version: {
-    id: string;
-    documentId: string;
-    userId: string;
-    ingestGeneration: string;
-    ingestDispatchAttempts: number;
-  },
-): Promise<boolean> {
-  const payload = {
-    userId: version.userId,
-    documentId: version.documentId,
-    versionId: version.id,
-    generation: version.ingestGeneration,
-  };
-  try {
-    await storage.ingestQueue.publish(payload);
-    await markIngestDispatched(db, version.id);
-    return true;
-  } catch (error) {
-    const attempts = version.ingestDispatchAttempts + 1;
-    await recordIngestDispatchFailure(db, version.id, attempts);
-    console.error("[dispatch] ingest publish failed", error);
-    return false;
-  }
-}
 
 export async function runDispatchRecovery(db: Db, storage: StorageServices): Promise<void> {
   try {

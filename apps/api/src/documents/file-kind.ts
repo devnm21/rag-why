@@ -31,8 +31,14 @@ export function kindFromExtension(ext: string): DocumentFileKind {
   }
 }
 
+function asciiFallbackFilename(filename: string): string {
+  const stripped = filename.replace(/[^\x20-\x7E]+/g, "_").replace(/["\\]/g, "_");
+  return stripped.length > 0 ? stripped : "download";
+}
+
 export function contentDisposition(kind: DocumentFileKind, filename: string): string {
   const encoded = encodeURIComponent(filename).replace(/['()]/g, escape).replace(/\*/g, "%2A");
   const disposition = kind === "pdf" ? "inline" : "attachment";
-  return `${disposition}; filename*=UTF-8''${encoded}`;
+  const asciiName = asciiFallbackFilename(filename);
+  return `${disposition}; filename="${asciiName}"; filename*=UTF-8''${encoded}`;
 }

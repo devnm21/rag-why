@@ -10,6 +10,7 @@ import { errorMiddleware } from "./http/error-middleware.js";
 import { AppHttpError } from "./http/errors.js";
 import { createTestRoutes } from "./routes/test-routes.js";
 import { createDocumentRoutes } from "./routes/documents.js";
+import type { PublishIngestFn } from "./documents/publish-ingest.js";
 import { createStorageServices, type StorageServices } from "./storage/services.js";
 
 export type CreateAppOptions = {
@@ -18,13 +19,7 @@ export type CreateAppOptions = {
   env?: AppEnv;
   enableTestRoutes?: boolean;
   storage?: StorageServices;
-  publishIngest?: (db: Db, storage: StorageServices, version: {
-    id: string;
-    documentId: string;
-    userId: string;
-    ingestGeneration: string;
-    ingestDispatchAttempts: number;
-  }) => Promise<boolean>;
+  publishIngest?: PublishIngestFn;
 };
 
 export function createApp(options: CreateAppOptions = {}): Express {

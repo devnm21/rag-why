@@ -41,6 +41,19 @@ export async function retireOrphanGuard(
     );
 }
 
+export async function hurryOrphanGuardPurge(db: Db, versionId: string): Promise<void> {
+  await db
+    .update(blobDeletionJobs)
+    .set({ dueAt: sql`now()` })
+    .where(
+      and(
+        eq(blobDeletionJobs.versionId, versionId),
+        eq(blobDeletionJobs.reason, "upload_orphan_guard"),
+        isNull(blobDeletionJobs.processedAt),
+      ),
+    );
+}
+
 export async function listDueBlobDeletionJobs(tx: Db | DbOrTx, limit: number) {
   return tx
     .select()
@@ -92,20 +105,41 @@ export async function listUndispatchedIngestVersions(db: Db, limit: number) {
     .limit(limit);
 }
 
-export async function markIngestDispatched(db: Db, versionId: string): Promise<void> {
-  await db
+export async function markIngestDispatched(
+  db: Db,
+  versionId: string,
+  generation: string,
+): Promise<boolean> {
+  const rows = await db
     .update(documentVersions)
     .set({ ingestDispatchedAt: sql`now()` })
-    .where(eq(documentVersions.id, versionId));
+    .where(
+      and(
+        eq(documentVersions.id, versionId),
+        eq(documentVersions.ingestGeneration, generation),
+        isNull(documentVersions.ingestDispatchedAt),
+      ),
+    )
+    .returning({ id: documentVersions.id });
+  return rows.length > 0;
 }
 
-export async function recordIngestDispatchFailure(db: Db, versionId: string, attempts: number): Promise<void> {
+export async function recordIngestDispatchFailure(
+  db: Db,
+  versionId: string,
+  generation: string,
+  attempts: number,
+): Promise<boolean> {
   const backoffMinutes = Math.min(5, Math.max(1, attempts));
-  await db
+  const rows = await db
     .update(documentVersions)
     .set({
       ingestDispatchAttempts: attempts,
       ingestDispatchDueAt: sql`now() + (${backoffMinutes} * interval '1 minute')`,
     })
-    .where(eq(documentVersions.id, versionId));
+    .where(
+      and(eq(documentVersions.id, versionId), eq(documentVersions.ingestGeneration, generation)),
+    )
+    .returning({ id: documentVersions.id });
+  return rows.length > 0;
 }
