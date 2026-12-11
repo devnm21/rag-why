@@ -74,6 +74,7 @@ export type DocumentCatalog = {
 
 export function useDocumentCatalog(
   dispatch: React.Dispatch<WorkspaceAction>,
+  options?: { onDocumentDeleted?: (documentId: string) => void },
 ): DocumentCatalog {
   const router = useRouter();
   const [documents, setDocuments] = useState<readonly DocumentSummary[]>([]);
@@ -84,6 +85,9 @@ export function useDocumentCatalog(
   const [deleteTarget, setDeleteTarget] = useState<WorkspaceDocument | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const onDocumentDeletedRef = useRef(options?.onDocumentDeleted);
+  onDocumentDeletedRef.current = options?.onDocumentDeleted;
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const documentsRef = useRef<readonly DocumentSummary[]>([]);
@@ -251,6 +255,7 @@ export function useDocumentCatalog(
       noteMutation(target.id);
       applyDocuments(removeDocument(documentsRef.current, target.id));
       dispatch({ type: "document-removed", documentId: target.id });
+      onDocumentDeletedRef.current?.(target.id);
       setDeleteTarget(null);
     } catch (error) {
       if (!handleUnauthorized(error)) {

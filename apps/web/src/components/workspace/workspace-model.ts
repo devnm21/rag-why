@@ -3,8 +3,14 @@ import {
   type DocumentSummary,
   type DocumentVersionStatus,
   type IngestStage,
-  type UploadPreflightResponse,
 } from "@rag/shared";
+
+export {
+  matchTargetLabel,
+  planPreflight,
+  type PreflightChoice,
+  type PreflightPlan,
+} from "./workspace-preflight";
 
 export type ReadyBriefContent = {
   docType: string | null;
@@ -26,6 +32,8 @@ export type AcceptedVersionOutcome = { stage: FilePreparationState; message: str
 export type WorkspaceDocument = {
   id: string;
   name: string;
+  /** Active version id from the live catalog, when known. For citation currency. */
+  activeVersionId: string | null;
   /** Active version only, for example "v2". Null when the active version is not ready. */
   versionLabel: string | null;
   /** Present only for the active ready version. Null hides the brief card and the scope checkbox. */
@@ -43,6 +51,8 @@ export type WorkspaceDocument = {
 export type WorkspaceShellProps = {
   email: string | null;
   initialTheme: "light" | "dark";
+  /** Conversation id from the URL search param only; null when absent or invalid. */
+  initialConversationId?: string | null;
 };
 
 export type OpenSurface = "none" | "vault" | "scope" | "brief" | "delete";
@@ -53,6 +63,8 @@ export type WorkspaceState = {
   inspectedDocumentId: string | null;
   draft: string;
   selectedDocumentIds: readonly string[];
+  /** Selected ids dropped because they vanished or stopped being askable. Blocks send until reviewed. */
+  selectionReviewIds: readonly string[];
   centerScrollTop: number;
 };
 
@@ -62,6 +74,7 @@ export const initialWorkspaceState: WorkspaceState = {
   inspectedDocumentId: null,
   draft: "",
   selectedDocumentIds: [],
+  selectionReviewIds: [],
   centerScrollTop: 0,
 };
 
@@ -81,6 +94,7 @@ export type WorkspaceAction =
   | { type: "draft-changed"; draft: string }
   | { type: "starter-question-selected"; documentId: string; question: string }
   | { type: "toggle-document-selected"; documentId: string }
+  | { type: "selection-review-dismissed" }
   | { type: "new-chat" }
   | { type: "center-scroll-saved"; scrollTop: number };
 
@@ -107,11 +121,15 @@ export function workspaceReducer(
       return { ...state, inspectedDocumentId: action.documentId, openSurface: "delete" };
     case "document-removed": {
       const wasInspected = state.inspectedDocumentId === action.documentId;
+      const wasSelected = state.selectedDocumentIds.includes(action.documentId);
       return {
         ...state,
         selectedDocumentIds: state.selectedDocumentIds.filter(
           (id) => id !== action.documentId,
         ),
+        selectionReviewIds: wasSelected
+          ? [...state.selectionReviewIds, action.documentId]
+          : state.selectionReviewIds,
         inspectedDocumentId: wasInspected ? null : state.inspectedDocumentId,
         openSurface:
           wasInspected && state.openSurface === "brief"
@@ -126,9 +144,16 @@ export function workspaceReducer(
       const present = new Set(action.presentIds);
       const inspectedGone =
         state.inspectedDocumentId !== null && !present.has(state.inspectedDocumentId);
+      const dropped = state.selectedDocumentIds.filter((id) => !askable.has(id));
+      const alreadyFlagged = new Set(state.selectionReviewIds);
+      const newReviewIds = dropped.filter((id) => !alreadyFlagged.has(id));
       return {
         ...state,
         selectedDocumentIds: state.selectedDocumentIds.filter((id) => askable.has(id)),
+        selectionReviewIds:
+          newReviewIds.length > 0
+            ? [...state.selectionReviewIds, ...newReviewIds]
+            : state.selectionReviewIds,
         inspectedDocumentId: inspectedGone ? null : state.inspectedDocumentId,
         openSurface:
           inspectedGone && state.openSurface === "brief" ? "none" : state.openSurface,
@@ -141,6 +166,7 @@ export function workspaceReducer(
         ...state,
         draft: action.question,
         selectedDocumentIds: [action.documentId],
+        selectionReviewIds: [],
         openSurface: "none",
       };
     case "toggle-document-selected":
@@ -150,8 +176,10 @@ export function workspaceReducer(
           ? state.selectedDocumentIds.filter((id) => id !== action.documentId)
           : [...state.selectedDocumentIds, action.documentId],
       };
+    case "selection-review-dismissed":
+      return { ...state, selectionReviewIds: [] };
     case "new-chat":
-      return { ...state, draft: "", selectedDocumentIds: [] };
+      return { ...state, draft: "", selectedDocumentIds: [], selectionReviewIds: [] };
     case "center-scroll-saved":
       return { ...state, centerScrollTop: action.scrollTop };
     default:
@@ -313,6 +341,7 @@ export function toWorkspaceDocument(document: DocumentSummary): WorkspaceDocumen
   return {
     id: document.id,
     name: document.title,
+    activeVersionId: active?.id ?? null,
     versionLabel: askableBrief && active ? `v${active.versionNumber}` : null,
     brief: askableBrief,
     lifecycle,
@@ -439,59 +468,4 @@ export function removeDocument(
   documentId: string,
 ): readonly DocumentSummary[] {
   return current.filter((document) => document.id !== documentId);
-}
-
-export type PreflightChoice =
-  | { action: "update"; targetDocumentId: string | null }
-  | { action: "keep-separate" }
-  | { action: "cancel" };
-
-export type PreflightPlan =
-  | { kind: "new-document" }
-  | { kind: "needs-choice"; matches: readonly DocumentSummary[] }
-  | { kind: "needs-target"; matches: readonly DocumentSummary[] }
-  | { kind: "update-version"; documentId: string }
-  | { kind: "keep-separate" }
-  | { kind: "cancelled" };
-
-export function planPreflight(
-  preflight: UploadPreflightResponse,
-  choice: PreflightChoice | null,
-): PreflightPlan {
-  if (preflight.matches.length === 0) {
-    return { kind: "new-document" };
-  }
-  if (choice === null) {
-    return { kind: "needs-choice", matches: preflight.matches };
-  }
-  switch (choice.action) {
-    case "cancel":
-      return { kind: "cancelled" };
-    case "keep-separate":
-      return { kind: "keep-separate" };
-    case "update": {
-      const target = choice.targetDocumentId;
-      if (
-        target === null ||
-        !preflight.matches.some((match) => match.id === target)
-      ) {
-        return { kind: "needs-target", matches: preflight.matches };
-      }
-      return { kind: "update-version", documentId: target };
-    }
-    default:
-      return assertNever(choice);
-  }
-}
-
-export function matchTargetLabel(document: DocumentSummary): string {
-  const active = document.activeVersion;
-  const latest = document.latestVersion;
-  if (active?.status === "ready") {
-    return `${document.title} · v${active.versionNumber}`;
-  }
-  if (latest) {
-    return `${document.title} · v${latest.versionNumber}`;
-  }
-  return document.title;
 }

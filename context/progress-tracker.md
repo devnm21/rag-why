@@ -54,8 +54,10 @@ Update this file after every meaningful implementation change.
 
 - **Unit 04 answer runtime (2026-12-12, worktree `t3-1a17df71`, branch `t3/unit04-runtime-sse`)** — Send, retry, and cancel SSE on top of `retrieveScopedChunks` (`candidateLimit: 50`, `includeLegRankings: true`). Final markers `1`–`8` are assigned after a permutation check against the returned hits. `ConversationTurn.conflictPair` is the parsed Issue/Value pair and is omitted when that parse fails.
 
+- **Unit 07 chat UI**: The workspace now uses real conversation CRUD, explicit next-question scope, SSE progress, committed-answer detail, and an exact-version Source Inspector. Epoch ownership stops stale streams from unlocking or repainting a new conversation. Full public-path verification follows on the merged stack.
+
 ## In Progress
-- Unit 07 workspace and conversation wiring, including the Source Inspector browser check.
+- Verify grounded chat and the Source Inspector together against the compiled API.
 - **Unit 08** — local Docker packaging done in sibling worktree; **Azure Bicep package** (`deploy/azure/`) authored and **locally checked** (`bash deploy/azure/check.sh` exit 0) in worktree `t3-06b7bbd0` / branch `t3/azure-deployment-package`. **Not deployed**; Unit 08 not fully closed.
 
 ## Next Up
@@ -83,6 +85,8 @@ Update this file after every meaningful implementation change.
 - **Unit 01 additions**: `active_document_chunks` view filters `documents.active_version_id` + `document_versions.status = 'ready'`. `documents.active_version_id` composite FK uses `ON DELETE NO ACTION` so active versions cannot be deleted until deactivated. Better Auth `session.cookieCache.enabled = false` for immediate sign-out. `BETTER_AUTH_*` + `NEXT_PUBLIC_APP_URL` env validation with dev-only localhost defaults.
 
 ## Caught AI Mistakes
+
+- **Unit 07 request ownership**: An earlier send held a global in-flight flag after the user opened another conversation. Requests now claim the current epoch, and an old completion can release only its own slot.
 
 - **Unit 04 runtime readiness:** Both branches of the provider check threw `PROVIDER_NOT_READY`, so a configured Azure or OpenAI client was never constructed. A missing test retriever also returned `503 RETRIEVAL_NOT_READY` even though `retrieveScopedChunks` is on main. The route now builds models from env when they are not injected, and it calls `retrieveScopedChunks` when no retriever is injected.
 

@@ -63,6 +63,7 @@ describe("workspace reducer", () => {
       inspectedDocumentId: null,
       draft: "",
       selectedDocumentIds: [],
+      selectionReviewIds: [],
       centerScrollTop: 0,
     });
   });
@@ -198,6 +199,41 @@ describe("workspace reducer", () => {
     });
     expect(gone.inspectedDocumentId).toBeNull();
     expect(gone.openSurface).toBe("none");
+  });
+
+  it("documents-synced flags dropped selections for review and dismissal clears it", () => {
+    const state = reduced(
+      initialWorkspaceState,
+      { type: "toggle-document-selected", documentId: ALPHA_ID },
+      { type: "toggle-document-selected", documentId: BETA_ID },
+    );
+    const synced = workspaceReducer(state, {
+      type: "documents-synced",
+      presentIds: [ALPHA_ID],
+      askableIds: [ALPHA_ID],
+    });
+    expect(synced.selectedDocumentIds).toEqual([ALPHA_ID]);
+    expect(synced.selectionReviewIds).toEqual([BETA_ID]);
+    const dismissed = workspaceReducer(synced, { type: "selection-review-dismissed" });
+    expect(dismissed.selectionReviewIds).toEqual([]);
+    expect(dismissed.selectedDocumentIds).toEqual([ALPHA_ID]);
+  });
+
+  it("new chat clears a pending selection review with draft and selection", () => {
+    const state = reduced(
+      initialWorkspaceState,
+      { type: "toggle-document-selected", documentId: BETA_ID },
+      {
+        type: "documents-synced",
+        presentIds: [ALPHA_ID],
+        askableIds: [ALPHA_ID],
+      },
+      { type: "draft-changed", draft: "hello" },
+      { type: "new-chat" },
+    );
+    expect(state.selectionReviewIds).toEqual([]);
+    expect(state.draft).toBe("");
+    expect(state.selectedDocumentIds).toEqual([]);
   });
 
   it("document-removed clears selection and inspection for that id only", () => {
