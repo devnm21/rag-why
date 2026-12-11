@@ -4,29 +4,29 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-- Phase 0: Foundation & Context Setup (Complete) -> Ready for Unit 01
+- Phase 1: Building `Unit 01` — Monorepo Workspace, Docker (`pgvector:pg16` + `azurite`), Shared Contracts & Database Schema
 
 ## Current Goal
 
-- Confirm cloud credentials / local Docker daemon readiness and execute `Unit 01` (`context/specs/00-build-plan.md`): Monorepo workspace, `docker-compose.yml` (`pgvector:pg16`), shared Zod contracts, and Drizzle database schema/migrations.
+- Implement `context/specs/01-monorepo-and-schema.md` and pass `db:migrate`, `pnpm typecheck`, and `pnpm test`.
 
 ## Completed
 
-- Initialized Six-File Context System (`CLAUDE.md`, `AGENTS.md`, `context/project-overview.md`, `context/architecture.md`, `context/ui-context.md`, `context/code-standards.md`, `context/ai-workflow-rules.md`, `context/progress-tracker.md`) and `context/specs/00-build-plan.md`.
-- Created `.gitignore` and `.env.example` covering Azure AI Foundry, Azure Document Intelligence, Azure Blob Storage, OpenAI fallback, and local Docker defaults.
+- Initialized Six-File Context System (`CLAUDE.md`, `AGENTS.md`, `context/*`, `context/specs/00-build-plan.md`, `context/specs/01-monorepo-and-schema.md`).
+- Provisioned Azure resource group `rg-rag-why` (`eastus2`) on `pydev21@gmail.com`: Azure AI Services (`ragwhy-ai-dn2612` with `gpt-4o`, `gpt-4.1-mini`, `text-embedding-3-small`), private Azure Blob Storage (`ragwhystoredn2612` / `documents`), and Azure Storage Queues (`document-ingest`, `document-ingest-poison`, `blob-delete`), and wrote gitignored `.env`.
 
 ## In Progress
 
-- Confirming Azure subscription / API credentials and starting local Docker daemon for Postgres + `pgvector` integration tests.
+- **Unit 01**: Monorepo Workspace, Docker Compose (`pgvector:pg16` + `azurite`), Shared Contracts & Database Schema.
 
 ## Next Up
 
-- **Unit 01**: Monorepo Workspace, Docker Compose (`pgvector:pg16`), Shared Contracts & Database Schema.
 - **Unit 02**: `argon2id` Session Auth, Rate Limiting & Multi-Tenant Isolation Tests.
+- **Unit 03**: Streaming `BlobStore` + `IngestionQueue` (`@azure/storage-blob` + `@azure/storage-queue`), Revision Lifecycle, Rollback & Transactional Hard Delete.
 
 ## Open Questions
 
-- Waiting on user to run `az login` (and `az account set --subscription "<personal-subscription>"`) into their personal Azure credits account before running `az` resource provisioning (currently `az` points to `Strata-Dev`, which will NOT be touched).
+- None — all stack, storage, messaging, and Azure cloud decisions are locked and provisioned.
 
 ## Locked Infrastructure Decisions
 

@@ -10,7 +10,8 @@
 | Contracts | Zod (`packages/shared`) | Request/response validation, shared DTOs, and SSE discriminated union schemas |
 | Database | PostgreSQL 16 + Drizzle ORM | Relational source of truth for users, sessions, documents, versions, conversations, job leases, and delete outbox |
 | Vector & Lexical Search | `pgvector` (0.8+ HNSW) + Postgres `tsvector` GIN | Transactional hybrid dense + lexical candidate retrieval scoped to active versions |
-| Blob Storage | `BlobStore` (`AzureBlobStore` / `LocalDiskBlobStore`) | Private binary storage for raw uploads with HTTP `Range` (`206`) streaming |
+| Blob & Queue Storage | Azure Blob Storage + Azure Storage Queues (`Azurite` in local Docker) | Identical `@azure/storage-blob` + `@azure/storage-queue` SDK code locally and in cloud |
+| Worker Compute | Event-Driven Serverless Worker (`apps/api/src/worker.ts`, KEDA `azure-queue` `minReplicas: 0`) | Isolated PDF canvas rendering & embedding container that scales `0 -> N` on queue depth |
 | PDF Layout Extraction | In-house TypeScript `HybridPdfExtractor` (`pdfjs-dist` + `@napi-rs/canvas` + Vision LLM) | Coordinate-aware prose assembly + selective page rendering to Markdown tables with zero external OCR SaaS |
 | LLM, Embeddings & Rerank | Azure AI Foundry (`gpt-4.1`, `gpt-4.1-mini`, `text-embedding-3-small`, `Cohere Rerank 4.0 Fast`) + OpenAI fallback | Query condensation, document brief generation, 1536-d embeddings, cross-encoder reranking, and grounded answer synthesis |
 | Testing & Eval | Vitest + Supertest + custom `pnpm eval` CLI | Integration tests against real Postgres + quantitative retrieval/grounding evaluation |
@@ -32,11 +33,10 @@
 - **PostgreSQL (`users`, `sessions`, `documents`, `document_versions`, `document_chunks`, `conversations`, `messages`, `blob_deletion_jobs`)**:
   - Stores all relational metadata, version lineage (`documents.active_version_id`), chunk text (`raw_content` + `contextualized_content`), 1536-dim embeddings, generated `tsvector` columns, immutable message citation snapshots, worker leases (`locked_until`, `attempt_count`), and pending blob deletion tombstones.
   - Raw file binaries are **never** stored in Postgres `bytea` columns.
-- **Object / Disk Blob Storage (`BlobStore`)**:
-  - Stores immutable uploaded files keyed as `users/<userId>/documents/<documentId>/versions/<versionId><ext>`.
-  - Cloud production uses `AzureBlobStore` (private container, zero public blob URLs).
-  - Local development and `docker compose up` use `LocalDiskBlobStore` (`/data/blobs` volume) so reviewers need zero cloud storage credentials.
-  - Files are served exclusively through `GET /api/documents/:docId/versions/:verId/file` after verifying `userId` ownership in Postgres, forwarding `Range` headers for fast PDF `#page=N` rendering.
+- **Object & Queue Storage (`@azure/storage-blob` + `@azure/storage-queue`)**:
+  - Cloud production uses Azure Storage (`ragwhystoredn2612`: private `documents` blob container + `document-ingest`, `document-ingest-poison`, and `blob-delete` queues).
+  - Local development and `docker compose up` use Microsoft's lightweight `Azurite` container (`mcr.microsoft.com/azure-storage/azurite` with `UseDevelopmentStorage=true`)—running 100% identical Blob + Queue SDK code locally and in cloud with zero filesystem shims.
+  - Files are keyed as `users/<userId>/documents/<documentId>/versions/<versionId><ext>` and served exclusively through `GET /api/documents/:docId/versions/:verId/file` after verifying `userId` ownership in Postgres, forwarding `Range` headers for fast PDF `#page=N` rendering.
 
 ## Auth and Access Model
 
@@ -46,12 +46,14 @@
 
 ## Background Ingestion & RAG Model
 
-1. **Streaming Upload & Lease Queue**:
-   - `POST /api/documents` (or `/api/documents/:id/versions`) streams multipart bytes via `busboy` to a bounded temp file (`<= 25 MB`), computes `sha256` on the fly, validates PDF header / encryption state, streams to `BlobStore`, inserts `document_versions (status = 'queued')`, and returns `202 Accepted` immediately.
-2. **Crash-Safe Lease Worker**:
-   - Polls `document_versions` where `status = 'queued'` or `(status = 'processing' AND locked_until < NOW() AND attempt_count < 3)` using `FOR UPDATE SKIP LOCKED`, maintaining a 90-second heartbeat on `locked_until`.
+1. **Streaming Upload & Event Queue Dispatch**:
+   - `POST /api/documents` (or `/api/documents/:id/versions`) streams multipart bytes via `busboy` to a bounded temp file (`<= 25 MB`), computes `sha256` on the fly, validates PDF header / encryption state, streams to Azure Blob Storage (`BlobStore`), inserts `document_versions (status = 'queued')`, enqueues `{ versionId, documentId, userId }` onto Azure Storage Queue (`document-ingest`), and returns `202 Accepted` immediately.
+   - Dual-write safeguard: if the process crashes between Postgres `INSERT` and `queue.sendMessage()`, a lightweight sweeper re-enqueues any `status = 'queued'` version older than 30s with `attempt_count = 0`.
+2. **Serverless Event-Driven Worker (`apps/api/src/worker.ts`)**:
+   - Runs as a separate container (`minReplicas: 0`, `cooldownPeriod: 300s`, KEDA `azure-queue` trigger in Azure Container Apps; continuous consumer against `Azurite` in `docker-compose.yml`).
+   - Dequeues messages from `document-ingest` and `blob-delete`, renewing Azure Queue `visibilityTimeout` via heartbeat while processing; moves poison messages to `document-ingest-poison` and marks `status = 'failed'` after `dequeueCount > 3`.
    - Extracts per-page Markdown -> splits prose (~500 tokens, 80-token overlap) and tables (intact up to 900 tokens; larger tables split on row boundaries while **repeating Markdown header + separator rows**) -> prepends document/version/effective-date/page/heading context -> embeds in batches -> generates `DocumentBrief`.
-   - Acquires `SELECT id FROM document_versions WHERE id = $1 AND user_id = $2 FOR UPDATE` inside the final commit transaction: inserts chunks, marks new version `'ready'`, marks previous active version `'superseded'`, and updates `documents.active_version_id`. If the document was deleted mid-ingest, rolls back cleanly.
+   - Acquires `SELECT active_version_id FROM documents WHERE id = $docId AND user_id = $userId FOR UPDATE` inside the final commit transaction: wipes any partial retry chunks for `version_id`, inserts chunks, and **only** updates `documents.active_version_id` if `this.version_number >= current_active.version_number` (preventing parallel `v1`/`v2` serverless container out-of-order overwrites; if `v2` already won, `v1` commits directly as `'superseded'`). If the document was deleted mid-ingest, rolls back cleanly and deletes the queue message.
 3. **Hybrid Retrieval, Reranking & Grounding**:
    - Queries `active_document_chunks` inside a transaction with `SET LOCAL hnsw.iterative_scan = 'relaxed_order'` (preventing multi-tenant HNSW post-filter starvation) + `ts_rank_cd` lexical search -> merges top candidates -> reranks via Cohere Rerank 4.0 Fast (or weighted RRF fallback) -> injects top-8 chunks wrapped in `<document_excerpt>` untrusted-data tags + compact Workspace Document Manifest.
    - Enforces abstention when evidence is absent and surfaces cross-document date/fact conflicts explicitly rather than guessing.
