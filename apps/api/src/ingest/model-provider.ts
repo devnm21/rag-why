@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { AppEnv } from "../config/env.js";
+import { postJsonWithRetry } from "../rag/provider-http.js";
 import {
   WorkerBriefModelSchema,
   formatBriefUserPrompt,
@@ -26,10 +27,6 @@ export type IngestModelProvider = {
     signal?: AbortSignal;
   }): Promise<WorkerBrief>;
 };
-
-const RETRY_STATUS = new Set([429, 500, 502, 503]);
-const REQUEST_TIMEOUT_MS = 20_000;
-const MAX_ATTEMPTS = 3;
 
 export function createIngestModelProvider(env: AppEnv): IngestModelProvider {
   const azureConfigured =
@@ -273,52 +270,3 @@ const ChatCompletionSchema = z.object({
     }),
   ),
 });
-
-async function postJsonWithRetry(
-  url: string,
-  headers: Record<string, string>,
-  body: unknown,
-  signal?: AbortSignal,
-): Promise<unknown> {
-  let lastError: unknown;
-  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
-    if (signal?.aborted) {
-      throw new Error("aborted");
-    }
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-    const linked = () => controller.abort();
-    signal?.addEventListener("abort", linked, { once: true });
-    try {
-      const response = await fetch(url, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(body),
-        signal: controller.signal,
-      });
-      if (!response.ok) {
-        if (RETRY_STATUS.has(response.status) && attempt < MAX_ATTEMPTS - 1) {
-          await sleep(250 * (attempt + 1));
-          continue;
-        }
-        throw new Error(`Provider HTTP ${response.status}`);
-      }
-      return await response.json();
-    } catch (error) {
-      lastError = error;
-      if (attempt < MAX_ATTEMPTS - 1) {
-        await sleep(250 * (attempt + 1));
-        continue;
-      }
-      throw error;
-    } finally {
-      clearTimeout(timeout);
-      signal?.removeEventListener("abort", linked);
-    }
-  }
-  throw lastError instanceof Error ? lastError : new Error("Provider request failed");
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}

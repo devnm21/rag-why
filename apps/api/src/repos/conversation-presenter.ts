@@ -1,6 +1,7 @@
 import {
   assertNever,
   CitationSnapshotSchema,
+  parseTurnConflictDetail,
   type CitationSnapshot,
   type ConversationDetail,
   type ConversationSummary,
@@ -71,13 +72,23 @@ export function mapTurnFromRows(user: MessageRow, assistant: MessageRow): Conver
       citations: parseCitationSnapshots(assistant.citations),
     };
   }
-  return {
+  const turn: ConversationTurn = {
     clientTurnKey: user.clientTurnKey,
     attemptId: assistant.attemptId,
     status,
     question: user.content,
     answer,
   };
+  if (status === "conflict_flagged" && answer) {
+    const conflict = parseTurnConflictDetail({
+      content: answer.content,
+      citations: answer.citations,
+    });
+    if (conflict) {
+      turn.conflictPair = conflict;
+    }
+  }
+  return turn;
 }
 
 export function buildConversationDetail(

@@ -13,6 +13,8 @@ import { createDocumentRoutes } from "./routes/documents.js";
 import { createConversationRoutes } from "./routes/conversations.js";
 import type { PublishIngestFn } from "./documents/publish-ingest.js";
 import { createStorageServices, type StorageServices } from "./storage/services.js";
+import type { ChatModels } from "./rag/chat-models.js";
+import type { HybridRetriever } from "./rag/retriever.js";
 
 export type CreateAppOptions = {
   db?: Db;
@@ -21,6 +23,10 @@ export type CreateAppOptions = {
   enableTestRoutes?: boolean;
   storage?: StorageServices;
   publishIngest?: PublishIngestFn;
+  chat?: {
+    retriever?: HybridRetriever;
+    models?: ChatModels;
+  };
 };
 
 export function createApp(options: CreateAppOptions = {}): Express {
@@ -69,6 +75,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
       db: database,
       auth,
       appEnv,
+      ...(options.chat?.models ? { models: options.chat.models } : {}),
+      ...(options.chat?.retriever ? { retriever: options.chat.retriever } : {}),
     }),
   );
 

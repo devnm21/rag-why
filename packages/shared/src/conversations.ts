@@ -10,6 +10,7 @@
  */
 import { z } from "zod";
 import { CitationSnapshotSchema } from "./schemas.js";
+import { TurnConflictDetailSchema } from "./conflict-detail.js";
 
 export const CONVERSATION_TITLE_MAX_LENGTH = 120;
 export const CONVERSATION_LIST_LIMIT = 50;
@@ -67,6 +68,7 @@ export const ConversationTurnSchema = z.object({
   status: TurnResponseStatusSchema,
   question: z.string(),
   answer: TurnAnswerSchema.nullable(),
+  conflictPair: TurnConflictDetailSchema.optional(),
 });
 export type ConversationTurn = z.infer<typeof ConversationTurnSchema>;
 

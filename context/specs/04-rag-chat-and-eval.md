@@ -10,7 +10,7 @@ Pure TypeScript modules under `apps/api/src/rag/` and owner-scoped retrieval in 
 - **Quote-aware table parsing** (`table-evidence.ts`). CSV uses `parseCsvRecords` plus `decodeCsvFields`.
 - **Hybrid retrieval** (`retrieveScopedChunks`): one `REPEATABLE READ` transaction, scope checks, dense and lexical legs, exact dense fallback, and a bounded header prefetch.
 
-**Still out of scope:** query condensation, live reranker provider calls, and send/retry SSE. `apps/api/eval/retrieval-fixture.json` remains a no-model fusion check in `apps/api/src/eval/retrieval-scorer.test.ts`. Root `pnpm eval` builds `@rag/shared` then runs `apps/api/src/eval/cli.ts` (disposable `rag_why_eval_*` database, no root `.env`).
+Query condensation, listwise rerank, and send/retry SSE are specified in the conversation section below. `apps/api/eval/retrieval-fixture.json` remains a no-model fusion check in `apps/api/src/eval/retrieval-scorer.test.ts`. Root `pnpm eval` builds `@rag/shared` then runs `apps/api/src/eval/cli.ts` (disposable `rag_why_eval_*` database, no root `.env`).
 
 ### Retrieval shortlist options
 
@@ -87,14 +87,22 @@ grounding outcomes: all gates satisfied in run
 PASS eval retrieval and grounding
 ```
 
-## Later Unit 04 behavior (not built here)
+## Conversation send, retry, cancel, and SSE
 
-Multi-turn query condensation, listwise reranker provider calls, and send/retry SSE.
+`POST /api/conversations/:id/messages` body is `AdmitTurnInput`. `POST /api/conversations/:id/messages/retry` body is `RetryTurnInput`. `POST /api/conversations/:id/attempts/:attemptId/cancel` has no body. Mutations require auth and a trusted `Origin`. Unknown conversation ids, including another tenant's, are `404 NOT_FOUND` with message `Conversation not found`. Invalid conversation ids use that same message.
+
+JSON errors are returned before SSE. A missing provider (no complete Azure endpoint+key pair, and no OpenAI key) is `503 PROVIDER_NOT_READY` with message `Chat provider is not configured`. A partial Azure pair is not mixed with an OpenAI key. A missing scope id is `404 NOT_FOUND` with message `Document not found`. An owned document whose active version is not exactly `ready` is `409 SCOPE_NOT_READY` with message `Document is not ready`. The same client turn key and the same question return `200` JSON `{ outcome: "duplicate", turn }` when the attempt is already finished or interrupted, and `{ outcome: "duplicate", deferred: "detail", turn }` while it is running. A different question for that key is `409 CLIENT_TURN_CONFLICT`. A different key while an attempt is running is `409 ATTEMPT_IN_PROGRESS`. Retry of a turn that is not the latest interrupted turn is `409 ATTEMPT_NOT_RETRYABLE`. Cancel of an attempt that is not the current running attempt is `409 ATTEMPT_NOT_CURRENT`. Successful cancel is `200` JSON `{ turn }` with `turn.status` `interrupted`.
+
+Accepted SSE events, in `packages/shared/src/chat-events.ts`: `accepted` `{ conversationId, clientTurnKey, attemptId }`; `progress` `{ stage: "retrieving" | "answering" | "checking", attemptId?, conversationId? }`; `done` `{ conversationId, clientTurnKey, attemptId, status: "answered" | "abstained" | "conflict_flagged" }`; `interrupted` `{ conversationId, clientTurnKey, attemptId }`. Heartbeats are SSE comments. This slice does not emit token deltas. `GET /api/conversations/:id` sets `Cache-Control: no-store`.
+
+When `createApp` is not given a retriever, the pipeline calls `retrieveScopedChunks(userId, documentIds, { text, embedding }, db, { candidateLimit: 50, includeLegRankings: true })`. Hits keep that RRF order and arrive with marker `0`. A listwise order is used only when it is a permutation of those returned hit ids; otherwise the RRF order is kept. Markers `1` through `8` are assigned after the final slice. `headerSources` are passed to `releaseAnswerDraft` and are not citation markers and are not on the HTTP turn. An empty pool finalizes `abstained` without calling the answer model. An injected retriever remains a test double. `pnpm eval` keeps its own fixtures and is not driven by this route.
+
+`ConversationTurn.conflictPair` is optional and present only when `status` is `conflict_flagged` and the saved markdown is the canonical Issue/Value table whose value-cell markers both appear on saved citations. The shape is `{ issue, left: { marker, value }, right: { marker, value } }`. It is omitted when that parse fails. The API does not infer a pair from citation order.
 
 ## Depends on
 
 Unit 03 chunk persistence, `active_document_chunks`, and embeddings.
 
-## Done when (this slice)
+## Done when
 
-`pnpm typecheck`, `pnpm test`, `pnpm build`, and `pnpm eval` pass; retrieval options, bounded count, and the eval CLI match this spec. Conversation send/SSE and live provider rerank remain open.
+`pnpm typecheck`, `pnpm test`, and `pnpm build` pass for this runtime slice. `pnpm eval` remains the retrieval CLI described above; this slice does not replace its fixtures.

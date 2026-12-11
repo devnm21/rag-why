@@ -154,6 +154,22 @@ function bumpConversation(userId: string, conversationId: string, tx: DbOrTx) {
     .where(and(eq(conversations.id, conversationId), eq(conversations.userId, userId)));
 }
 
+export async function loadTurnRowsAfterExpiry(
+  userId: string,
+  conversationId: string,
+  clientTurnKey: string,
+  db: Db,
+): Promise<{ user: MessageRecord; assistant: MessageRecord } | null> {
+  return db.transaction(async (tx) => {
+    const conversation = await lockConversationForUpdate(userId, conversationId, tx);
+    if (!conversation) {
+      throw notFoundConversation();
+    }
+    await expireRunningAttemptsInConversation(userId, conversationId, tx);
+    return findTurnRowsByClientKey(userId, conversationId, clientTurnKey, tx);
+  });
+}
+
 export async function admitTurnAttempt(
   userId: string,
   conversationId: string,
@@ -335,6 +351,33 @@ export async function retryTurnAttempt(
     }
     return { turn: mapTurnFromRows(refreshed.user, refreshed.assistant) };
   });
+}
+
+export async function interruptCurrentAttempt(
+  userId: string,
+  conversationId: string,
+  attemptId: string,
+  tx: DbOrTx,
+): Promise<boolean> {
+  const updated = await tx
+    .update(messages)
+    .set({ answerStatus: "interrupted", content: "", citations: null, updatedAt: sql`now()` })
+    .where(
+      and(
+        eq(messages.userId, userId),
+        eq(messages.conversationId, conversationId),
+        eq(messages.attemptId, attemptId),
+        eq(messages.role, "assistant"),
+        isNull(messages.answerStatus),
+        sql`${messages.attemptDeadline} > now()`,
+      ),
+    )
+    .returning({ id: messages.id });
+  if (updated.length > 0) {
+    await bumpConversation(userId, conversationId, tx);
+    return true;
+  }
+  return false;
 }
 
 export async function cancelTurnAttempt(

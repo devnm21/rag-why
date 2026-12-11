@@ -21,9 +21,24 @@ export function requireConversationUuid(value: string): string {
 
 export function parseRouteIds(
   params: Record<string, string | string[] | undefined>,
-  keys: { documentId?: string; versionId?: string; conversationId?: string },
-): { documentId?: string; versionId?: string; conversationId?: string } {
-  const result: { documentId?: string; versionId?: string; conversationId?: string } = {};
+  keys: {
+    documentId?: string;
+    versionId?: string;
+    conversationId?: string;
+    attemptId?: string;
+  },
+): {
+  documentId?: string;
+  versionId?: string;
+  conversationId?: string;
+  attemptId?: string;
+} {
+  const result: {
+    documentId?: string;
+    versionId?: string;
+    conversationId?: string;
+    attemptId?: string;
+  } = {};
   if (keys.documentId) {
     result.documentId = requireUuidParam(routeParam(params, keys.documentId), keys.documentId);
   }
@@ -32,6 +47,9 @@ export function parseRouteIds(
   }
   if (keys.conversationId) {
     result.conversationId = requireConversationUuid(routeParam(params, keys.conversationId));
+  }
+  if (keys.attemptId) {
+    result.attemptId = requireConversationUuid(routeParam(params, keys.attemptId));
   }
   return result;
 }

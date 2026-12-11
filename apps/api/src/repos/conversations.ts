@@ -31,6 +31,8 @@ export {
   admitTurnAttempt,
   cancelTurnAttempt,
   finalizeAttempt,
+  interruptCurrentAttempt,
+  loadTurnRowsAfterExpiry,
   retryTurnAttempt,
   type AdmitTurnResult,
   type RetryTurnResult,

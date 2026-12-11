@@ -52,14 +52,15 @@ Update this file after every meaningful implementation change.
 
 - **Unit 04 eval + retrieval shortlist (2026-12-12, worktree `t3-ec76a055`, branch `t3/eval-retrieval-shortlist`)** — `retrieveScopedChunks` options `candidateLimit` (1–50, default 8), `includeLegRankings`, bounded `citableEmbeddedCount` (cap 65), marker **0** when `candidateLimit > 8`. Root `pnpm eval` → `@rag/shared` build + `apps/api/src/eval/cli.ts` on disposable `rag_why_eval_*` Postgres (local admin `postgres` DB only). Oracle fixture rerank/draft; expectations in `apps/api/eval/eval-expectations.json`. Supervisor re-run of `pnpm eval` exit **0**: `recall@8 dense=1.000 lexical=1.000 hybrid_rrf=1.000 fixture_rerank=1.000`; `MRR dense=0.750 lexical=1.000 hybrid_rrf=1.000 fixture_rerank=1.000`; `latency_ms min=7.2 median=8.4 max=15.4`. Dense MRR below 1 is a declared descriptive mode. First implementation run had the same recall and MRR with latency min=15.1 median=22.6 max=43.1. Same worktree: `pnpm typecheck` **0**, `pnpm test` **0** (shared 16, api 148, web 128), `pnpm build` **0**.
 
+- **Unit 04 answer runtime (2026-12-12, worktree `t3-1a17df71`, branch `t3/unit04-runtime-sse`)** — Send, retry, and cancel SSE on top of `retrieveScopedChunks` (`candidateLimit: 50`, `includeLegRankings: true`). Final markers `1`–`8` are assigned after a permutation check against the returned hits. `ConversationTurn.conflictPair` is the parsed Issue/Value pair and is omitted when that parse fails.
+
 ## In Progress
-- Unit 04 answer runtime and SSE.
 - Unit 07 workspace and conversation wiring, including the Source Inspector browser check.
 - **Unit 08** — local Docker packaging done in sibling worktree; **Azure Bicep package** (`deploy/azure/`) authored and **locally checked** (`bash deploy/azure/check.sh` exit 0) in worktree `t3-06b7bbd0` / branch `t3/azure-deployment-package`. **Not deployed**; Unit 08 not fully closed.
 
 ## Next Up
 
-- Finish the Unit 04 chat API and connect Unit 07 chat to the vault.
+- Connect Unit 07 chat to the conversation detail `conflictPair` field and the SSE contract in `packages/shared/src/chat-events.ts`.
 
 ## Open Questions
 
@@ -82,6 +83,18 @@ Update this file after every meaningful implementation change.
 - **Unit 01 additions**: `active_document_chunks` view filters `documents.active_version_id` + `document_versions.status = 'ready'`. `documents.active_version_id` composite FK uses `ON DELETE NO ACTION` so active versions cannot be deleted until deactivated. Better Auth `session.cookieCache.enabled = false` for immediate sign-out. `BETTER_AUTH_*` + `NEXT_PUBLIC_APP_URL` env validation with dev-only localhost defaults.
 
 ## Caught AI Mistakes
+
+- **Unit 04 runtime readiness:** Both branches of the provider check threw `PROVIDER_NOT_READY`, so a configured Azure or OpenAI client was never constructed. A missing test retriever also returned `503 RETRIEVAL_NOT_READY` even though `retrieveScopedChunks` is on main. The route now builds models from env when they are not injected, and it calls `retrieveScopedChunks` when no retriever is injected.
+
+- **Unit 04 rerank permutation:** Listwise rerank was asked only for the top-8 preview, while `rankRetrievalCandidates` accepts a permutation of the full fused id set. Wider pools therefore discarded the provider order, and the prompt omitted excerpts. The runtime now checks the provider list against the returned hits, keeps that RRF order on failure, and assigns markers 1–8 after the slice. The rerank prompt includes the untrusted excerpt.
+
+- **Unit 04 SSE drain:** A write that returned false waited only for `drain`. A disconnected client never emitted `drain`, so finalize could sit until the lease. The wait now also ends on `close`. Closing the socket does not abort the attempt.
+
+- **Unit 04 conflict field:** The turn object used `conflict`. Unit 07 reads optional `conflictPair` at the top level and does not infer a pair from the first two citations. The presenter now sets `conflictPair` only when the saved Issue/Value table parses and both markers are on the saved citations.
+
+- **Unit 04 scope errors:** The pre-accept check used `404 Conversation not found` and `409 DOCUMENTS_NOT_READY`. `retrieveScopedChunks` uses `404 Document not found` and `409 SCOPE_NOT_READY` / `Document is not ready`. The pre-check now uses those codes and messages.
+
+- **Unit 04 seeded location:** Chat fixtures inserted PDF locations as `{ pageNumber }`. Retrieval drops locations that are not `pageStart` / `pageEnd`, so a real `retrieveScopedChunks` call returned no hits. The fixture now stores `pageStart` and `pageEnd`.
 
 - **Unit 04 eval citation identity:** The first grounding check compared a citation's `versionId` to itself, so a wrong document version or location still passed. The quote check only ran when the expected chunk happened to be loaded. The gate now requires the released citation's document, version, location, and `verbatimQuote` to match that chunk, and both conflict citations must match their expected chunks. Shortlist tests now require dense and lexical legs of length 25 when 30 chunks match, and a null `source_excerpt` stays out of hits and leg ids.
 

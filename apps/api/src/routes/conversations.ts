@@ -18,11 +18,16 @@ import {
   normalizeCreateConversationTitle,
   updateConversationTitleForUser,
 } from "../repos/conversations.js";
+import type { ChatModels } from "../rag/chat-models.js";
+import type { HybridRetriever } from "../rag/retriever.js";
+import { mountConversationTurnRoutes } from "./conversation-turns.js";
 
 export type ConversationRoutesDeps = {
   db: Db;
   auth: Auth;
   appEnv: AppEnv;
+  models?: ChatModels;
+  retriever?: HybridRetriever;
 };
 
 export function createConversationRoutes(deps: ConversationRoutesDeps): Router {
@@ -59,6 +64,7 @@ export function createConversationRoutes(deps: ConversationRoutesDeps): Router {
         conversationId!,
         deps.db,
       );
+      res.setHeader("Cache-Control", "no-store");
       res.status(200).json({ conversation });
     } catch (error) {
       next(error);
@@ -80,6 +86,8 @@ export function createConversationRoutes(deps: ConversationRoutesDeps): Router {
       next(error);
     }
   });
+
+  mountConversationTurnRoutes(router, { ...deps, mutate });
 
   router.delete("/:id", ...mutate, async (req, res, next) => {
     try {

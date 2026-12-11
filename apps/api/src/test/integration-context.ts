@@ -36,7 +36,7 @@ export type IntegrationTestContext = {
   dispose: () => Promise<void>;
 };
 
-export type IntegrationContextOptions = Pick<CreateAppOptions, "publishIngest"> & {
+export type IntegrationContextOptions = Pick<CreateAppOptions, "publishIngest" | "chat"> & {
   envOverrides?: Record<string, string | number | undefined>;
   storageOverrides?: Partial<StorageServices>;
 };
@@ -109,6 +109,7 @@ export async function createIntegrationTestContext(
     enableTestRoutes: true,
     storage,
     ...(options.publishIngest ? { publishIngest: options.publishIngest } : {}),
+    ...(options.chat ? { chat: options.chat } : {}),
   });
 
   return {

@@ -8,12 +8,38 @@ export async function signUp(
   password = "password123456",
   name = "Test User",
 ): Promise<void> {
-  const res = await agent
+  const res = await signUpReturning(agent, email, password, name);
+  expect(res.status).toBeGreaterThanOrEqual(200);
+  expect(res.status).toBeLessThan(300);
+}
+
+export async function signUpReturning(
+  agent: request.Agent,
+  email: string,
+  password = "password123456",
+  name = "Test User",
+): Promise<request.Response> {
+  return agent
     .post("/api/auth/sign-up/email")
     .set("Origin", TEST_ORIGIN)
     .send({ email, password, name });
-  expect(res.status).toBeGreaterThanOrEqual(200);
-  expect(res.status).toBeLessThan(300);
+}
+
+export function sessionCookieHeader(
+  setCookieHeader: string[] | string | undefined,
+): string {
+  const headers = Array.isArray(setCookieHeader)
+    ? setCookieHeader
+    : setCookieHeader
+      ? [setCookieHeader]
+      : [];
+  const sessionPair = headers
+    .map((header) => header.split(";")[0]?.trim())
+    .find((pair) => pair?.includes("session_token=") || pair?.includes("better-auth.session_token="));
+  if (!sessionPair) {
+    return "";
+  }
+  return sessionPair;
 }
 
 export function attachPdf(
