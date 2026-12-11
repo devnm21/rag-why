@@ -1,5 +1,5 @@
 const requestHeaders = ["content-length", "content-type", "cookie", "origin"];
-const responseHeaders = ["cache-control", "content-type", "x-accel-buffering"];
+const responseHeaders = ["cache-control", "content-type", "retry-after", "x-accel-buffering"];
 
 function pickHeaders(source: Headers, names: string[]): Headers {
   const headers = new Headers();

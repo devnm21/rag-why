@@ -91,6 +91,7 @@ Update this file after every meaningful implementation change.
 ## Caught AI Mistakes
 
 - **Unit 04 duplicate-at-cap test**: The first quota regression sent both cap-filling messages to one conversation. The second send was `ATTEMPT_IN_PROGRESS`, so the counter never reached the cap, and a replay could still pass even if quota ran before the duplicate check. The test now fills the cap across two conversations, then replays the first key and expects `200` duplicate with the counter unchanged.
+- **Unit 04 quota integration**: An older admission could reset a counter another transaction had advanced across the hour boundary. The upsert now advances windows only forward. The public Next.js conversation proxy now forwards `Retry-After`, which it previously dropped from the API's 429 response.
 
 - **Unit 07 request ownership**: An earlier send held a global in-flight flag after the user opened another conversation. Requests now claim the current epoch, and an old completion can release only its own slot.
 

@@ -1,19 +1,15 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { randomUUID } from "node:crypto";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { messages } from "./db/domain-schema.js";
+import type { Db } from "./db/index.js";
+import { messages, userChatHourQuota } from "./db/domain-schema.js";
 import {
   admitTurnAttempt,
   interruptCurrentAttempt,
   retryTurnAttempt,
 } from "./repos/conversations.js";
-import {
-  loadChatHourQuotaForUser,
-  PREVIOUS_UTC_HOUR_START_SQL,
-  seedChatHourQuotaRow,
-} from "./repos/user-chat-hour-quota.js";
 import {
   authedAgentWithCookie,
   createDeferredRetriever,
@@ -23,6 +19,22 @@ import {
 import { TEST_ORIGIN, createIntegrationTestContext, type IntegrationTestContext } from "./test/integration-context.js";
 
 const CHAT_QUOTA_LIMIT = 2;
+
+async function loadChatHourQuotaForUser(userId: string, db: Db) {
+  const [quota] = await db
+    .select({ windowStart: userChatHourQuota.windowStart, turnCount: userChatHourQuota.turnCount })
+    .from(userChatHourQuota)
+    .where(eq(userChatHourQuota.userId, userId));
+  return quota ?? null;
+}
+
+async function seedQuotaAtHourOffset(userId: string, offset: number, db: Db) {
+  await db.insert(userChatHourQuota).values({
+    userId,
+    windowStart: sql`date_trunc('hour', statement_timestamp(), 'UTC') + (${offset} * interval '1 hour')`,
+    turnCount: CHAT_QUOTA_LIMIT,
+  });
+}
 
 describe("per-user fixed UTC hour chat quota", () => {
   let ctx: IntegrationTestContext;
@@ -277,7 +289,7 @@ describe("per-user fixed UTC hour chat quota", () => {
 
   it("resets on the next UTC hour and does not refund on conversation delete", async () => {
     const { agent, cookie, userId, conversationIds, scopeId } = await ownedConversations(1);
-    await seedChatHourQuotaRow(userId, PREVIOUS_UTC_HOUR_START_SQL, CHAT_QUOTA_LIMIT, ctx.db);
+    await seedQuotaAtHourOffset(userId, -1, ctx.db);
     const admitted = await postMessageQuick(
       cookie,
       conversationIds[0]!,
@@ -309,6 +321,16 @@ describe("per-user fixed UTC hour chat quota", () => {
     await agent.delete(`/api/conversations/${conversationIds[0]}`).set("Origin", TEST_ORIGIN);
     const afterDelete = await loadChatHourQuotaForUser(userId, ctx.db);
     expect(afterDelete?.turnCount).toBe(CHAT_QUOTA_LIMIT);
+  });
+
+  it("does not rewind a quota window another admission has already advanced", async () => {
+    const { cookie, userId, conversationIds, scopeId } = await ownedConversations(1);
+    await seedQuotaAtHourOffset(userId, 1, ctx.db);
+    const newerWindow = await loadChatHourQuotaForUser(userId, ctx.db);
+    const blocked = await postMessageQuick(cookie, conversationIds[0]!, randomUUID(), [scopeId]);
+
+    expect(blocked.status).toBe(429);
+    expect(await loadChatHourQuotaForUser(userId, ctx.db)).toEqual(newerWindow);
   });
 
   it("does not spend quota on rejected scope or busy in-progress admission", async () => {

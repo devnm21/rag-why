@@ -1,6 +1,6 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { forwardConversations } from "./forward-conversations.js";
 
 function parseSse(buffer: string): Array<{ event: string; data: unknown }> {
@@ -26,6 +26,11 @@ describe("conversations API proxy", () => {
       res.end();
       return;
     }
+    if (req.url === "/api/conversations/c/messages/retry") {
+      res.writeHead(429, { "Content-Type": "application/json", "Retry-After": "59" });
+      res.end(JSON.stringify({ error: { code: "CHAT_QUOTA_EXCEEDED", message: "Hourly limit reached" } }));
+      return;
+    }
     res.writeHead(200, {
       "Content-Type": "text/event-stream; charset=utf-8",
       "Cache-Control": "no-store",
@@ -43,16 +48,16 @@ describe("conversations API proxy", () => {
 
   beforeAll(() => {
     upstream.listen(0);
+    const port = (upstream.address() as AddressInfo).port;
+    vi.stubEnv("API_INTERNAL_URL", `http://127.0.0.1:${port}`);
   });
 
   afterAll(() => {
     upstream.close();
+    vi.unstubAllEnvs();
   });
 
   it("forwards the SSE body without buffering through accepted", async () => {
-    const port = (upstream.address() as AddressInfo).port;
-    process.env.API_INTERNAL_URL = `http://127.0.0.1:${port}`;
-
     const request = new Request("http://localhost/api/conversations/c/messages", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -73,5 +78,17 @@ describe("conversations API proxy", () => {
       buffer += new TextDecoder().decode(next.value);
     }
     expect(parseSse(buffer).some((event) => event.event === "done")).toBe(true);
+  });
+
+  it("preserves the retry delay on a quota rejection", async () => {
+    const request = new Request("http://localhost/api/conversations/c/messages/retry", {
+      method: "POST",
+      body: "{}",
+    });
+
+    const response = await forwardConversations(request);
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("59");
+    expect(await response.json()).toMatchObject({ error: { code: "CHAT_QUOTA_EXCEEDED" } });
   });
 });
