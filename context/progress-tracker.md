@@ -73,6 +73,8 @@ Update this file after every meaningful implementation change.
 
 ## Caught AI Mistakes
 
+- **Unit 07 mounted PDF preview**: The unmounted build missed web imports that Next could not resolve when the presenter was used. The viewer also treated pdf.js's `MissingPDFException` as a generic preview failure and left the quote visible. Extensionless imports and explicit missing-response classification passed an isolated mounted production build and real browser 206/404 checks.
+
 - **Unit 04 evidence boundaries**: The initial gate matched `10` inside `100` and counted markers inside Markdown link labels. It now requires bounded matches and skips complete link spans. Empty conflict values are rejected.
 
 - **Unit 03 queue lease**: The first worker renewed only its database claim and could ack with an obsolete queue receipt. Joint renewals now keep the latest receipt, and deleted work is acknowledged without writing back to the vault.
