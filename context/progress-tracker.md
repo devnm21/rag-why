@@ -42,8 +42,10 @@ Update this file after every meaningful implementation change.
 
 - **Unit 08 local packaging**: Two Node 22 images, standalone Next.js, compiled migrations, and an Azurite bootstrap are integrated. The packaging worktree passed a sign-in, upload, HEAD, and byte-range smoke on an isolated Compose stack. Both images also built from the combined checkout and passed isolated Compose startup, compiled migration replay (three rows), authenticated upload-to-ready, v2 activation, original v1 range and HEAD, hard delete and purge, non-root scratch access, and deliberate keyless ingest exit. The model ran as a deterministic local test service.
 
+- **Unit 04 conversation store**: Authenticated conversation CRUD, durable user questions and assistant slots, idempotent client turn keys, and expiry/retry guards. Migrations `0003` and `0004` add the attempt fields, indexes, and role constraint. Detail returns saved answers and citations. The send, retry, and cancel routes follow.
+
 ## In Progress
-- Unit 04 owner-scoped retrieval, conversation persistence, and SSE/verification.
+- Unit 04 owner-scoped retrieval, answer SSE, and verification.
 - Unit 07 workspace and conversation wiring, including the Source Inspector browser check.
 - **Unit 08 local Docker packaging** — two images, full `docker-compose.yml`, bootstrap/migrate one-shots, docs (`context/specs/08-deploy-and-submission.md`, root `README.md`). Cloud deploy **not** started.
 
@@ -72,6 +74,8 @@ Update this file after every meaningful implementation change.
 - **Unit 01 additions**: `active_document_chunks` view filters `documents.active_version_id` + `document_versions.status = 'ready'`. `documents.active_version_id` composite FK uses `ON DELETE NO ACTION` so active versions cannot be deleted until deactivated. Better Auth `session.cookieCache.enabled = false` for immediate sign-out. `BETTER_AUTH_*` + `NEXT_PUBLIC_APP_URL` env validation with dev-only localhost defaults.
 
 ## Caught AI Mistakes
+
+- **Unit 04 retry fencing**: The first store could reopen an older interrupted turn while a newer turn was running. Retry now checks the latest turn under the conversation lock before reopening its slot. Review also reconciled the message role constraint with the Drizzle schema.
 
 - **Unit 07 mounted PDF preview**: The unmounted build missed web imports that Next could not resolve when the presenter was used. The viewer also treated pdf.js's `MissingPDFException` as a generic preview failure and left the quote visible. Extensionless imports and explicit missing-response classification passed an isolated mounted production build and real browser 206/404 checks.
 

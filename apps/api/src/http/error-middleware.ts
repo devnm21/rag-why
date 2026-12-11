@@ -12,6 +12,16 @@ export const errorMiddleware: ErrorRequestHandler = (err, _req, res, next) => {
     return;
   }
 
+  if (isJsonParseError(err)) {
+    res.status(400).json({
+      error: {
+        code: "VALIDATION_ERROR",
+        message: "Validation failed",
+      },
+    });
+    return;
+  }
+
   const message = err instanceof Error ? err.message : "Unexpected error";
   res.status(500).json({
     error: {
@@ -20,3 +30,12 @@ export const errorMiddleware: ErrorRequestHandler = (err, _req, res, next) => {
     },
   });
 };
+
+function isJsonParseError(err: unknown): boolean {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    "type" in err &&
+    (err as { type?: unknown }).type === "entity.parse.failed"
+  );
+}

@@ -9,6 +9,10 @@ const CONSTRAINT_CODES: Record<string, { status: number; code: string; message: 
   },
 };
 
+export function uniqueViolationConstraint(error: unknown): string | null {
+  return findPgError(error)?.constraint ?? null;
+}
+
 export function rethrowIfUniqueViolation(error: unknown): never {
   const pgError = findPgError(error);
   if (!pgError) {

@@ -3,8 +3,10 @@
  *
  * Mounted routes (API): list/create/get/patch/delete under `/api/conversations`.
  * Send, retry, cancel, and finalize are repository-only until the next slice adds HTTP.
+ * Retry replaces only the latest interrupted turn. It keeps the stored question and does not insert another prompt.
  * Per-turn `scopeDocumentIds` is validated on admission/retry then discarded (not stored).
- * Response turn status `running` is derived when assistant `answer_status` is null.
+ * Response turn status `running` is derived when assistant `answer_status` is null and the deadline is still open.
+ * `interrupted` is server-owned. A model draft is not a saved answer.
  */
 import { z } from "zod";
 import { CitationSnapshotSchema } from "./schemas.js";
@@ -143,7 +145,7 @@ function refineFinalizeCitations(
   if (val.citations.length < 1 || val.citations.length > 8) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
-      message: "answered outcomes require 1 to 8 citations",
+      message: "answered and conflict_flagged outcomes require 1 to 8 citations",
       path: ["citations"],
     });
   }

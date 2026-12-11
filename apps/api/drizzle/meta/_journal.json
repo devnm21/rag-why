@@ -29,6 +29,13 @@
       "when": 1797024254653,
       "tag": "0003_conversation_attempts",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797025304605,
+      "tag": "0004_message_role_check",
+      "breakpoints": true
     }
   ]
 }

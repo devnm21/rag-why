@@ -8,6 +8,7 @@ import { sql } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import {
   boolean,
+  check,
   customType,
   foreignKey,
   ForeignKeyBuilder,
@@ -215,6 +216,7 @@ export const messages = pgTable(
       table.userId,
       table.createdAt,
     ),
+    check("messages_role_check", sql`${table.role} IN ('user', 'assistant')`),
   ],
 );
 
