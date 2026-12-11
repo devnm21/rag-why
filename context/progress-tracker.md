@@ -62,5 +62,7 @@ Update this file after every meaningful implementation change.
 
 ## Session Notes
 
+- **Unit 01 web handoff contract (verified against Better Auth 1.7.30)**: auth base path `/api/auth/*splat`; endpoints exercised are `POST /api/auth/sign-up/email` (`{ email, password, name }`), `POST /api/auth/sign-in/email` (`{ email, password }`), `GET /api/auth/get-session` (returns `{ session, user }` or null), and `POST /api/auth/sign-out`. Sessions are `httpOnly` cookies (`better-auth.session_token`), `session.cookieCache` is disabled so sign-out is immediate, and the default password minimum is 8 characters (Better Auth default; no custom policy configured). Requests from the web app are same-origin through the Next `/api/:path*` rewrite, and auth calls must carry the public web `Origin` (`NEXT_PUBLIC_APP_URL`).
+- **Unit 01 retrieval handoff**: `active_document_chunks` exposes explicit chunk columns only for the active version with `status = 'ready'`; `document_chunks.embedding` is `vector(1536)` with `hnsw (embedding vector_cosine_ops)` and `content` is a generated `tsvector` with a GIN index, plus `(user_id, version_id)` B-tree for filtered recall.
 - Git author verified as `Devakumar NM <pydev21@gmail.com>`; GitHub CLI authenticated as `devnm21`.
 - Local Docker CLI (`27.3.1`), Node (`v22.14.0`), and `pnpm` (`9.15.4`) are installed; Docker Desktop daemon needs to be started (`open -a Docker`) before running DB migrations and integration tests in Unit 01.
