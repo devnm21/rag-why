@@ -22,15 +22,16 @@ Unit specs (`context/specs/NN-*.md`) are generated **just-in-time** immediately 
 
 ---
 
-## Unit 02: Document Vault, Versioning, `Make active` Rollback & Hard Delete API
+## Unit 02: Document Vault, Replacement Uploads & Hard Delete API
 - **Spec**: `context/specs/02-document-vault-api.md`
-- **Boundary**: `apps/api/src/{storage,routes/documents,repos/documents}`
+- **Boundary**: `apps/api/src/{storage,documents,routes/documents,repos}`
 - **Builds**:
-  - `@azure/storage-blob` (`BlobStore` with `Range` `206` stream support) + `@azure/storage-queue` (`IngestionQueue` for `document-ingest`, `document-ingest-poison`, `blob-delete`) verified against `Azurite`.
-  - `POST /api/documents/check-upload` (filename stem normalization + fast PDF page count & password-encryption check).
-  - Streaming `busboy` upload (`POST /api/documents`, `POST /api/documents/:id/versions`), `POST /api/documents/:id/versions/:verId/retry` (for retryable processing failures), `GET /api/documents`, `GET /api/documents/:id` (version history), `POST /api/documents/:id/versions/:verId/activate` (**Make active** rollback), `GET /api/documents/:id/versions/:verId/file` (authenticated `Range` stream), and transactional hard delete (`DELETE /api/documents/:id` -> `CASCADE` + scrub deleted document's `verbatimQuote` excerpts in `messages.citations` + `blob_deletion_jobs` + `blob-delete` queue).
+  - `@azure/storage-blob` (`BlobStore` with `Range` `206` streaming and immutable version keys) + `@azure/storage-queue` (`document-ingest`, `document-ingest-poison`, `blob-delete`) verified against `Azurite`, plus a minimal `blob-delete` consumer.
+  - `POST /api/documents/check-upload` (side-effect-free filename stem normalization + PDF page count & password/corruption check via range reads).
+  - Streaming `busboy` upload (`POST /api/documents` for a new document, `POST /api/documents/:id/versions` for an explicit update), `POST /api/documents/:id/versions/:verId/retry` (latest retryable failure only, idempotent), `GET /api/documents`, `GET /api/documents/:id` (summary with nullable active/latest versions), `GET | HEAD /api/documents/:id/versions/:verId/file` (authorized `Range` stream including superseded versions), and transactional hard delete (`DELETE /api/documents/:id` -> ownership lock + citation scrubbing + `blob_deletion_jobs` + `blob-delete` queue).
+  - Durable dispatch: orphan-guard outbox rows, publish-after-commit with `202` even on publish failure, and a bounded API recovery loop. Replacement-only semantics: no version history, activation endpoint, or rollback; Unit 03 activates a ready replacement automatically.
 - **Depends on**: Unit 01.
-- **Done when**: Integration tests verify streaming uploads, password-PDF rejection, `v1 -> v2` metadata + **Make active** rollback, `Range` byte streaming, cross-user `404`s, and hard deletion purging DB rows, citation excerpts, and `Azurite` blobs.
+- **Done when**: Integration tests against real Postgres + Azurite verify streaming uploads, password/corrupt PDF rejection, pending/duplicate content handling, `v1` stays active while a replacement is queued, retry idempotency, `Range` byte streaming, cross-user/wrong-parent `404`s, publish-failure recovery, and hard deletion purging DB rows, citation excerpts, and later the `Azurite` blob asynchronously.
 
 ---
 
@@ -76,11 +77,11 @@ Unit specs (`context/specs/NN-*.md`) are generated **just-in-time** immediately 
 - **Boundary**: `apps/web/src/components/{layout,vault,orientation}`
 - **Builds**:
   - Responsive 3-pane workspace (`12 · Revised Handoff`, working cleanly down to `320px` @ 200% zoom without horizontal page scroll; Desktop sidebar, Tablet rail, Mobile sheets).
-  - First-upload dropzone (file limits beside chooser + plain-language AI data-handling & deletion disclosure), mixed-batch upload handling, simple per-file `Preparing` / `Ready` / `Failed` (`Retry` vs. *"This PDF is password-protected. Choose an unlocked copy."*), and *"Replace as Version 2?"* modal.
-  - Dedicated Version History surface (`v1 Active · v2 Preparing`, **Make active** rollback confirmation) and Hard Delete confirmation stating historical-chat `Source deleted` behavior.
+  - First-upload dropzone (file limits beside chooser + plain-language AI data-handling & deletion disclosure), mixed-batch upload handling, simple per-file `Preparing` / `Ready` / `Failed` (`Retry` vs. *"This PDF is password-protected. Choose an unlocked copy."*), and *"Replace as Version 2?"* modal with explicit **Update document** / **Keep as separate document** actions.
+  - Update flow (`v1 Active · v2 Preparing`, automatic currency switch on ready, no history/rollback) and Hard Delete confirmation stating historical-chat `Source deleted` behavior.
   - Searchable Document Briefs orientation view (`New chat`, starter question chips prefilling the composer's explicit per-turn **Scope chip**).
 - **Depends on**: Unit 02, Unit 03, Unit 05.
-- **Done when**: Users can upload mixed batches & `v2` replacements, search Briefs, configure per-turn scope beside the composer, activate historical versions, and hard-delete documents.
+- **Done when**: Users can upload mixed batches & `v2` replacements, search Briefs, configure per-turn scope beside the composer, rely on automatic replacement activation, and hard-delete documents.
 
 ---
 

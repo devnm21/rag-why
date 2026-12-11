@@ -35,7 +35,8 @@
 
 - All SQL queries live in `apps/api/src/repos/*.repo.ts` and require `userId: string` as the first parameter.
 - Relational metadata, chunks, embeddings, and `tsvector` columns live in PostgreSQL; binary documents live exclusively in `BlobStore` (`LocalDiskBlobStore` / `AzureBlobStore`).
-- Wrap multi-step state transitions (version activation swap, document deletion + `blob_deletion_jobs` insert) in `db.transaction(...)`.
+- Wrap multi-step state transitions (document creation + version insert, retry reset, document deletion + citation scrubbing + `blob_deletion_jobs` upsert) in `db.transaction(...)`; never hold row locks while streaming or uploading to storage.
+- Authorize file access before reading storage; parse `Range` into a closed byte interval and stream only those bytes.
 
 ## File Organization
 

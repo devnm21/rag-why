@@ -8,7 +8,7 @@
 
 1. **Zero hallucinated claims:** Every factual statement cites a verified retrieved chunk (`[1]`) hydrated server-side with document title, version number, page range, and verbatim quote; unsupported questions trigger explicit abstention (`answerStatus = 'abstained'`).
 2. **Strict tenant privacy:** Zero cross-user leakage across metadata, chunks, embeddings, chat threads, or raw PDF files—verified by automated multi-tenant isolation tests returning `404` on cross-tenant probes.
-3. **Deterministic version currency:** Uploading a newer version (`v2`) atomically supersedes `v1` on completion so default retrieval returns `0` chunks from superseded versions while supporting version history, 1-click rollback, and historical chat provenance.
+3. **Deterministic version currency:** Uploading a replacement (`v2`) automatically and atomically supersedes `v1` when preparation completes, so default retrieval returns `0` chunks from superseded versions while immutable superseded versions keep historical citations resolvable. There is no version history or manual rollback in v1; a queued or failed replacement leaves the current version in use.
 4. **High-fidelity PDF table comprehension:** Multi-page tables retain column headers and cell alignment across page breaks and chunk splits so row/column numeric lookups succeed reliably.
 5. **Instant orientation on unfamiliar docs:** Every ingested document produces a concise 3-sentence summary, detected effective date, document type, and 4 grounded starter questions upon reaching `Ready`.
 6. **True hard deletion:** Deleting a document immediately removes all database records, embeddings, and retrieval visibility in one ACID transaction and purges the underlying binary blobs via an event queue + deletion outbox.
@@ -24,7 +24,7 @@
 7. User sets or edits the per-turn **Scope chip** beside the composer (`0` selected disables Send with a **Choose documents** trigger) and submits a question.
 8. Assistant streams Markdown prose and `tabular-nums` tables with inline `[1]` citation pills (saving each citation's original version and supporting **Retry question** if interrupted), or renders explicit **Abstained** / **Conflict Flagged** callouts (`12 · Revised Handoff`).
 9. User clicks `[1]` to open the **Source Inspector** drawer showing `filename + cited version + location` (PDF `p. N`, MD heading + lines, TXT lines, CSV rows), the excerpt card (labelling Vision-extracted tables as *Extracted text*), **Open source**, and the `pdfjs` page canvas with quote highlighting (plus graceful *"Preview unavailable"* fallback).
-10. User can open Version History (**Make active** with confirmation to roll back) or **Delete** a document; hard delete removes DB rows, embeddings, blob, and scrubs stored citation excerpts for that document so deleted citations render strictly as `Source deleted` with excerpt unavailable.
+10. User can update a document with a replacement file or **Delete** it; a replacement's old file and citations stay intact, while hard delete immediately removes DB rows, embeddings, and stored citation excerpts for that document so deleted citations render strictly as `Source deleted` with excerpt unavailable, and purges the blob asynchronously.
 
 ## Features
 
@@ -34,7 +34,7 @@
 
 ### Document Lifecycle, Versioning & Hard Deletion
 - Streaming multipart file upload (`busboy`) with SHA-256 deduplication and upfront encrypted/corrupt PDF detection.
-- `documents` -> `document_versions` lineage with atomic `active_version_id` swap, smart stem-based *"Replace as v2?"* detection, Version History viewer, and 1-click Rollback.
+- `documents` -> `document_versions` lineage with automatic atomic `active_version_id` activation on ready, smart stem-based *"Replace as v2?"* detection, immutable retained superseded versions, and no manual rollback.
 - Transactional hard delete (`ON DELETE CASCADE` + `blob_deletion_jobs` outbox + `blob-delete` queue) guaranteeing zero orphan chunks or blobs.
 
 ### Table-Aware Event-Driven Ingestion & Orientation
@@ -52,7 +52,7 @@
 ### In Scope
 - TypeScript monorepo (`@rag/web` Next.js 15 + Tailwind v4, `@rag/api` Express 5 + serverless worker, `@rag/shared` Zod contracts).
 - PostgreSQL 16 + `pgvector` + FTS + `Better Auth` + Azure Blob & Storage Queues (`Azurite` locally).
-- Light + Dark theme (`00`, `08`), Desktop/Tablet/Mobile responsive layouts (`02`–`10`), Version History & Rollback (`06`).
+- Light + Dark theme (`00`, `08`), Desktop/Tablet/Mobile responsive layouts (`02`–`10`), replacement-update flow (`06`).
 - Automated integration tests and `pnpm eval` retrieval/grounding benchmark CLI.
 - One-command local startup (`docker compose up --build`) and 100% Azure Cloud deployment (Container Apps + KEDA `0->N` worker + Azure Postgres `pgvector`).
 
@@ -67,7 +67,7 @@
 
 1. Reviewers can run `docker compose up --build` from a clean clone or open the live Azure URL, create two accounts, and verify strict `404` cross-user isolation across all endpoints.
 2. Asking for a specific cell in a multi-page PDF table returns the exact figure and highlights the excerpt on the exact PDF page in the Source Inspector (`05`).
-3. Uploading `v2` (or rolling back to `v1`) immediately switches retrieval currency on the next turn (`0` inactive chunks retrieved) while preserving `v1 (superseded)` badges on older messages.
+3. Uploading a replacement immediately switches retrieval currency on the next turn once it is ready (`0` inactive chunks retrieved) while preserving original version citations on older messages and never rewiring history.
 4. Asking an unsupported question returns an explicit `Abstained` callout with zero fabricated citations (`04`).
 5. Deleting a document purges all DB rows, embeddings, and blobs and renders `Source deleted` gracefully in prior chats.
 6. `pnpm typecheck`, `pnpm test`, `pnpm build`, and `pnpm eval` pass cleanly.
