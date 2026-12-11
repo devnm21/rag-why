@@ -84,6 +84,15 @@ describe("inspector presentation and focus helpers", () => {
     expect(closeFocusTarget(null)).toBeNull();
   });
 
+  it("close target falls back to the composer textarea when the invoker is gone", () => {
+    const fallback = { isConnected: true };
+    expect(closeFocusTarget(null, fallback)).toBe(fallback);
+    expect(closeFocusTarget({ isConnected: false }, fallback)).toBe(fallback);
+    expect(closeFocusTarget(null, { isConnected: false })).toBeNull();
+    const invoker = { isConnected: true };
+    expect(closeFocusTarget(invoker, fallback)).toBe(invoker);
+  });
+
   it("captures scroll position for restore", () => {
     expect(captureScrollTop(240)).toBe(240);
     expect(captureScrollTop(0)).toBe(0);

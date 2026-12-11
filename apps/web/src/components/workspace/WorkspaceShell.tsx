@@ -23,11 +23,8 @@ import {
   type WorkspaceShellProps,
 } from "./workspace-model";
 import { canSendQuestion, shouldSendOnKey } from "../../lib/chat/composer";
-import { closeFocusTarget, inspectorPresentation } from "../../lib/chat/focus";
-import {
-  isConversationId,
-  useConversationChat,
-} from "../../lib/chat/useConversationChat";
+import { inspectorPresentation } from "../../lib/chat/focus";
+import { isConversationId, useConversationChat } from "../../lib/chat/useConversationChat";
 
 type Viewport = "desktop" | "tablet" | "mobile";
 
@@ -44,6 +41,7 @@ export function WorkspaceShell({ email, initialTheme, initialConversationId }: W
   const [inspectorWidth, setInspectorWidth] = useState(1440);
   const [inspector, setInspector] = useState<InspectorSelection | null>(null);
   const unauthorizedRef = useRef(false);
+  const invalidateInspectorRef = useRef<(() => void) | null>(null);
   const initialLoadRef = useRef(false);
   const centerScrollRef = useRef<HTMLElement>(null);
   const invokerRef = useRef<HTMLElement | null>(null);
@@ -53,14 +51,18 @@ export function WorkspaceShell({ email, initialTheme, initialConversationId }: W
   const askDescriptionId = `ask-desc-${searchId}`;
   const draftId = `draft-${searchId}`;
 
+  function handleUnauthorized() {
+    invalidateInspectorRef.current?.();
+    unauthorizedRef.current = true;
+    setInspector(null);
+    dispatch({ type: "new-chat" });
+    router.replace("/sign-in");
+  }
+
   const chat = useConversationChat({
-    onUnauthorized: () => {
-      unauthorizedRef.current = true;
-      setInspector(null);
-      dispatch({ type: "new-chat" });
-      router.replace("/sign-in");
-    },
+    onUnauthorized: handleUnauthorized,
     onConversationIdChange: (conversationId) => {
+      invalidateInspectorRef.current?.();
       if (conversationId !== null) {
         router.replace(`/workspace?conversation=${encodeURIComponent(conversationId)}`, {
           scroll: false,
@@ -212,6 +214,9 @@ export function WorkspaceShell({ email, initialTheme, initialConversationId }: W
       closeSurfaces: () => dispatch({ type: "close-surface" }),
       clearDraft: () => dispatch({ type: "draft-changed", draft: "" }),
       setInspector,
+      inspector,
+      draftId,
+      invalidateInspectorRef,
       resetConversationUrl: () => {
         dispatch({ type: "new-chat" });
         router.replace("/workspace", { scroll: false });

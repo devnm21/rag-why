@@ -15,13 +15,16 @@ export function inspectorPresentation(width: number): InspectorPresentation {
 
 /**
  * The element to refocus on inspector close: the invoking control when it is
- * still connected, otherwise null (no timer-based or guessed focus moves).
+ * still connected, otherwise the fallback (the composer draft textarea).
  */
-export function closeFocusTarget<T extends { isConnected: boolean }>(invoker: T | null): T | null {
-  if (invoker === null) {
-    return null;
+export function closeFocusTarget<T extends { isConnected: boolean }>(
+  invoker: T | null,
+  fallback: T | null = null,
+): T | null {
+  if (invoker !== null && invoker.isConnected) {
+    return invoker;
   }
-  return invoker.isConnected ? invoker : null;
+  return fallback !== null && fallback.isConnected ? fallback : null;
 }
 
 /** Snapshot the center-column scroll position before opening an overlay. */

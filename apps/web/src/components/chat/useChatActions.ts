@@ -1,9 +1,11 @@
 import type { CitationSnapshot } from "@rag/shared";
 import type { RefObject } from "react";
+import { getConversation } from "../../lib/api/conversations";
 import { resolveRetryScope } from "../../lib/chat/composer";
 import { closeFocusTarget } from "../../lib/chat/focus";
 import type { ChatTurnView } from "../../lib/chat/turnView";
 import type { useConversationChat } from "../../lib/chat/useConversationChat";
+import { useInspectorHistory } from "./useInspectorHistory";
 import type { InspectorSelection } from "./WorkspaceInspector";
 
 type Chat = ReturnType<typeof useConversationChat>;
@@ -26,6 +28,9 @@ type UseChatActionsDeps = {
   clearDraft: () => void;
   setInspector: (selection: InspectorSelection | null) => void;
   resetConversationUrl: () => void;
+  inspector: InspectorSelection | null;
+  draftId: string;
+  invalidateInspectorRef: { current: (() => void) | null };
 };
 
 /**
@@ -51,13 +56,10 @@ export function useChatActions(deps: UseChatActionsDeps) {
     clearDraft,
     setInspector,
     resetConversationUrl,
+    inspector,
+    draftId,
+    invalidateInspectorRef,
   } = deps;
-
-  function handleNewChat() {
-    chat.resetChat();
-    setInspector(null);
-    resetConversationUrl();
-  }
 
   async function handleSend() {
     if (!canSend || sendBusy) {
@@ -107,16 +109,41 @@ export function useChatActions(deps: UseChatActionsDeps) {
     });
   }
 
-  function closeInspector() {
-    const invoker = closeFocusTarget(invokerRef.current);
+  function closeInspectorBase() {
+    const fallback = document.getElementById(draftId);
+    const target = closeFocusTarget(invokerRef.current, fallback);
     setInspector(null);
-    if (invoker) {
-      invoker.focus({ preventScroll: true });
+    if (target) {
+      target.focus({ preventScroll: true });
     }
     if (centerScrollRef.current) {
       centerScrollRef.current.scrollTop = centerScrollTop;
     }
   }
 
-  return { handleNewChat, handleSend, handleRetry, openInspectorFor, closeInspector };
+  const inspectorHistory = useInspectorHistory({
+    selection: inspector,
+    conversationId: chat.conversationId,
+    getConversation,
+    onAdoptDetail: chat.adoptDetail,
+    handleUnauthorized: chat.handleUnauthorized,
+    onClose: closeInspectorBase,
+    onOpen: setInspector,
+    invalidateRef: invalidateInspectorRef,
+  });
+
+  function handleNewChat() {
+    inspectorHistory.invalidate();
+    chat.resetChat();
+    setInspector(null);
+    resetConversationUrl();
+  }
+
+  return {
+    handleNewChat,
+    handleSend,
+    handleRetry,
+    openInspectorFor,
+    closeInspector: inspectorHistory.requestClose,
+  };
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import type { RefObject } from "react";
+import { useEffect, type RefObject } from "react";
 import { OverlayDialog } from "../ui/OverlayDialog";
 import { SourceInspector, type InspectorSource } from "../inspector";
 import type { InspectorPresentation } from "../../lib/chat/focus";
@@ -30,6 +30,26 @@ export function InspectorHost({
   presentation,
   invokerRef,
 }: InspectorHostProps) {
+  // The non-modal pane has no OverlayDialog Escape listener, so it owns one.
+  // Drawer/sheet keep OverlayDialog's listener only.
+  useEffect(() => {
+    if (presentation !== "pane") {
+      return;
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.defaultPrevented) {
+        return;
+      }
+      if (document.querySelector('[aria-modal="true"]') !== null) {
+        return;
+      }
+      event.preventDefault();
+      onClose();
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [presentation, onClose]);
+
   if (presentation === "pane") {
     return (
       <aside className="inspector-panel--pane ws-inspector-pane" aria-label="Source inspector">
@@ -40,6 +60,7 @@ export function InspectorHost({
           onSelectSource={onSelectSource}
           onExactSourceMissing={onExactSourceMissing}
           onClose={onClose}
+          autoFocusBackButton
         />
       </aside>
     );

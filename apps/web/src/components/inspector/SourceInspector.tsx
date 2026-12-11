@@ -3,7 +3,7 @@
 import type { CitationSnapshot } from "@rag/shared";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import dynamic from "next/dynamic";
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { exactVersionFileUrl, openSourceUrl } from "../../lib/inspector/location";
 import { deriveInspectorView } from "../../lib/inspector/state";
 
@@ -33,6 +33,8 @@ export type SourceInspectorProps = {
   /** Called once when the exact-version file request returns 404. Parent revalidates detail. */
   onExactSourceMissing?: ((versionId: string) => void) | undefined;
   onClose?: (() => void) | undefined;
+  /** Desktop pane only: focus "Back to answer" once on mount. */
+  autoFocusBackButton?: boolean | undefined;
 };
 
 function SourceCard({
@@ -126,9 +128,17 @@ export function SourceInspector({
   onSelectSource,
   onExactSourceMissing,
   onClose,
+  autoFocusBackButton,
 }: SourceInspectorProps) {
   const [missingVersionId, setMissingVersionId] = useState<string | null>(null);
   const notifiedRef = useRef<string | null>(null);
+  const backButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (autoFocusBackButton) {
+      backButtonRef.current?.focus({ preventScroll: true });
+    }
+  }, [autoFocusBackButton]);
 
   const pair = opposingSource !== undefined;
   const sources = pair ? [source, opposingSource] : [source];
@@ -168,7 +178,12 @@ export function SourceInspector({
           </span>
         ) : null}
         {onClose ? (
-          <button type="button" className="inspector-back" onClick={onClose}>
+          <button
+            ref={backButtonRef}
+            type="button"
+            className="inspector-back"
+            onClick={onClose}
+          >
             <ArrowLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             Back to answer
           </button>

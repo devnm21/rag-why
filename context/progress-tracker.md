@@ -13,7 +13,7 @@ Update this file after every meaningful implementation change.
 
 ## Current Goal
 
-- Close browser acceptance on the integrated workspace and resolve Azure regional access for the live release.
+- Resolve Azure regional access and verify the hosted release.
 
 ## Completed
 
@@ -60,8 +60,9 @@ Update this file after every meaningful implementation change.
 
 - **Integrated local verification (`16223ec`)**: Frozen install, `pnpm typecheck`, `pnpm test` (381 tests), `pnpm build`, and `pnpm eval` passed. Through the compiled Next.js public origin, disposable PostgreSQL and Azurite, compiled ingest/purge workers and a deterministic model endpoint verified upload to ready, SSE progress before a committed answer, duplicate send, unsupported abstention, and same-slot retry. v1 stayed current while v2 prepared, and the exact v1 file still served its original bytes after activation. Deletion kept saved answer text, scrubbed its excerpt, immediately returned 404 for the file, and the purge worker removed both blobs. All five migrations replayed without adding records.
 
+- **Unit 07 inspector navigation and browser acceptance**: Escape and Back close the inspector and restore focus, scroll, and the draft. Forward revalidates the citation against authorized detail. The PDF browser run verified scroll restoration at 123px. On the integrated build, a delayed Forward response could not reopen the inspector after Back, and Forward after sign-out redirected to sign-in. The signed-in upload → ready → scope → ask → inspect → return flow passed at 1440px, 900px, and 320px in both themes with no page runtime errors. Mobile used 200% text with no horizontal overflow. Final local typecheck, 408 tests, production build, fixture-based eval, and Azure Bicep checks passed.
+
 ## In Progress
-- Browser checks on the compiled stack verified scoped chat, abstention, exact v1 preview after v2 activation, deletion with an open inspector, and layout at 1440px, 900px, and 320px with 200% text. Desktop Escape and inspector browser history are being completed.
 - **Unit 08** — Local Docker packaging and the Azure Bicep package are integrated. `bash deploy/azure/check.sh` passes build, lint, and policy checks. Live deployment is blocked by the subscription's East US 2 PostgreSQL Flexible Server provisioning restriction.
 
 ## Next Up
@@ -94,6 +95,12 @@ Update this file after every meaningful implementation change.
 - **Unit 04 quota integration**: An older admission could reset a counter another transaction had advanced across the hour boundary. The upsert now advances windows only forward. The public Next.js conversation proxy now forwards `Retry-After`, which it previously dropped from the API's 429 response.
 
 - **Unit 07 request ownership**: An earlier send held a global in-flight flag after the user opened another conversation. Requests now claim the current epoch, and an old completion can release only its own slot.
+
+- **Unit 07 inspector history strip timing**: Stripping the inspector payload from a conversation-change effect would run after Next's `router.replace` had already moved the current pointer, leaving the ids replayable in the forward entry. New chat, unauthorized, and conversation-id changes now invalidate (generation bump + `replaceState` strip) before the existing replace, and stale-generation forward entries strip when observed without fetching.
+
+- **Unit 07 inspector history replaced the router state**: The first history write stored the ids as the entire `history.state`, which drops Next's router and scroll keys, and Forward resolved identity without applying that detail, so the pane could paint the in-memory quote. The payload now lives at `history.state.ragWhyInspector`, sibling keys are kept, and the fetched detail is adopted before the inspector opens. The suppressed `history.back()` popstate restores focus and center scroll again after Next handles the pop.
+
+- **Unit 07 late Forward response**: Navigating Back while the inspector's authorization read was pending could reopen the inspector after leaving its history entry. Navigation now invalidates pending reads and checks the current entry before applying detail. An unauthorized Forward uses the same chat-state cleanup as other session failures.
 
 - **Unit 04 runtime readiness:** Both branches of the provider check threw `PROVIDER_NOT_READY`, so a configured Azure or OpenAI client was never constructed. A missing test retriever also returned `503 RETRIEVAL_NOT_READY` even though `retrieveScopedChunks` is on main. The route now builds models from env when they are not injected, and it calls `retrieveScopedChunks` when no retriever is injected.
 

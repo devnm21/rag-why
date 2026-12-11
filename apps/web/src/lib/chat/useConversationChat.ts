@@ -434,6 +434,18 @@ export function useConversationChat(options?: UseConversationChatOptions) {
     return scopeByTurnKeyRef.current.get(clientTurnKey) ?? null;
   }, []);
 
+  /** Apply fresh detail only to the open conversation. The caller guards its request. */
+  const adoptDetail = useCallback(
+    (detail: ConversationDetail): boolean => {
+      if (conversationIdRef.current !== detail.id) {
+        return false;
+      }
+      applyDetail(detail);
+      return true;
+    },
+    [applyDetail],
+  );
+
   const resetChat = useCallback(() => {
     bumpEpoch();
     conversationIdRef.current = null;
@@ -456,6 +468,8 @@ export function useConversationChat(options?: UseConversationChatOptions) {
     loadingConversation,
     busyTurnKey,
     loadConversation,
+    adoptDetail,
+    handleUnauthorized,
     sendMessage,
     retryTurn,
     checkAgain,
