@@ -34,7 +34,7 @@ Services bind to **loopback** by default:
 Set environment variables before `docker compose up`:
 
 - `WEB_PORT`, `API_PORT`, `POSTGRES_PORT`, `AZURITE_BLOB_PORT`, `AZURITE_QUEUE_PORT`
-- `PUBLIC_APP_URL` — exact browser origin for auth and upload checks. Defaults to `http://localhost:3000`. Set it when `WEB_PORT` is not 3000.
+- `PUBLIC_APP_URL` is the exact browser origin for auth and upload checks. It defaults to `http://localhost:3000`.
 
 Example for a second stack alongside another Postgres on 5432:
 
@@ -53,9 +53,11 @@ Tear down only the project you started: `docker compose down` with the same `COM
 
 ## Configuration
 
+For custom local Postgres credentials that require URL encoding, set a matching `COMPOSE_DATABASE_URL` using the Compose host `postgres`.
+
 - **Do not commit `.env`** — credentials stay local. `.dockerignore` excludes env files from image builds.
-- Compose supplies **local-only** auth defaults (`BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL` aimed at `http://localhost:3000`). These are not production secrets.
-- **Azure OpenAI / OpenAI keys are optional** and unset in the default compose file. Auth and vault APIs work without them; full document preparation and chat require both provider configuration and the completed ingestion worker (the compose **ingest-worker** service is still a stub that exits successfully).
+- Compose supplies **local-only** auth defaults (`BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL` aimed at `http://localhost:3000`). Use separate secrets for production.
+- **To prepare documents**, set `AZURE_OPENAI_ENDPOINT` and `AZURE_OPENAI_API_KEY`, or set `OPENAI_API_KEY`, in the shell or local `.env`. Run `docker compose up -d api ingest-worker` to apply provider settings. With no provider configured, auth and uploads work and documents remain queued.
 
 ## Architecture pointer
 

@@ -7,7 +7,7 @@ x-api-image: &api-image
 x-api-env: &api-env
   NODE_ENV: production
   PORT: 4000
-  DATABASE_URL: postgresql://postgres:postgres@postgres:5432/rag_why
+  DATABASE_URL: ${COMPOSE_DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-rag_why}}
   BETTER_AUTH_SECRET: dev-only-better-auth-secret-at-least-32-chars!!
   BETTER_AUTH_URL: ${PUBLIC_APP_URL:-http://localhost:3000}
   NEXT_PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:3000}
@@ -17,6 +17,15 @@ x-api-env: &api-env
   AZURE_BLOB_DELETE_QUEUE_NAME: blob-delete
   AZURE_STORAGE_CONNECTION_STRING: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;QueueEndpoint=http://azurite:10001/devstoreaccount1;"
   TMPDIR: /tmp/rag-scratch
+
+x-model-env: &model-env
+  AZURE_OPENAI_ENDPOINT: ${AZURE_OPENAI_ENDPOINT:-}
+  AZURE_OPENAI_API_KEY: ${AZURE_OPENAI_API_KEY:-}
+  AZURE_OPENAI_API_VERSION: ${AZURE_OPENAI_API_VERSION:-2025-01-01-preview}
+  AZURE_OPENAI_CHAT_DEPLOYMENT: ${AZURE_OPENAI_CHAT_DEPLOYMENT:-gpt-4o}
+  AZURE_OPENAI_MINI_DEPLOYMENT: ${AZURE_OPENAI_MINI_DEPLOYMENT:-gpt-4.1-mini}
+  AZURE_OPENAI_EMBEDDING_DEPLOYMENT: ${AZURE_OPENAI_EMBEDDING_DEPLOYMENT:-text-embedding-3-small}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
 
 services:
   postgres:
@@ -88,7 +97,7 @@ services:
     <<: *api-image
     restart: unless-stopped
     environment:
-      <<: *api-env
+      <<: [*api-env, *model-env]
     depends_on:
       postgres:
         condition: service_healthy
@@ -100,8 +109,6 @@ services:
     working_dir: /app/apps/api
     ports:
       - "127.0.0.1:${API_PORT:-4000}:4000"
-    tmpfs:
-      - /tmp/rag-scratch:size=256m,uid=1000,gid=1000,mode=0700
     healthcheck:
       test:
         [
@@ -119,7 +126,7 @@ services:
     <<: *api-image
     restart: on-failure
     environment:
-      <<: *api-env
+      <<: [*api-env, *model-env]
     depends_on:
       postgres:
         condition: service_healthy
@@ -127,7 +134,14 @@ services:
         condition: service_completed_successfully
       bootstrap:
         condition: service_completed_successfully
-    command: ["node", "dist/src/worker.js"]
+    command:
+      - sh
+      - -ec
+      - |
+        if [ -n "$$OPENAI_API_KEY" ] || { [ -n "$$AZURE_OPENAI_ENDPOINT" ] && [ -n "$$AZURE_OPENAI_API_KEY" ]; }; then
+          exec node dist/src/worker.js
+        fi
+        echo "Document preparation is paused. Configure Azure OpenAI or OpenAI and recreate this service."
     working_dir: /app/apps/api
 
   blob-delete-worker:
@@ -144,8 +158,6 @@ services:
         condition: service_completed_successfully
     command: ["node", "dist/src/blob-worker.js"]
     working_dir: /app/apps/api
-    tmpfs:
-      - /tmp/rag-scratch:size=64m,uid=1000,gid=1000,mode=0700
 
   web:
     image: rag-why-web:local

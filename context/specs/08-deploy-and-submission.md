@@ -6,7 +6,7 @@
 
 | Image | Dockerfile | Role |
 | --- | --- | --- |
-| `rag-why-api:local` | `Dockerfile.api` | Express API, ingest worker stub, blob-delete worker, one-shot migrate, one-shot Azurite bootstrap |
+| `rag-why-api:local` | `Dockerfile.api` | Express API, ingest worker, blob-delete worker, one-shot migrate, one-shot Azurite bootstrap |
 | `rag-why-web:local` | `Dockerfile.web` | Next.js 15 standalone front door |
 
 There are **two** production images, not separate worker images. Workers reuse the API image with different `command` values.
@@ -18,7 +18,7 @@ All commands use `working_dir: /app/apps/api` and run as the `node` user.
 | Service | Command |
 | --- | --- |
 | `api` | `node dist/src/server.js` |
-| `ingest-worker` | `node dist/src/worker.js` (stub: logs once and exits `0`) |
+| `ingest-worker` | `node dist/src/worker.js` when a model provider is configured |
 | `blob-delete-worker` | `node dist/src/blob-worker.js` (long-running poll loop) |
 | `migrate` | `node dist/src/db/migrate.js` (compiled migrator, not `tsx`) |
 | `bootstrap` | `node dist/src/scripts/bootstrap-storage.js` |
@@ -71,13 +71,13 @@ Inside the compose network, `DATABASE_URL` uses hostname **`postgres`**. Blob/qu
 - Base image: `node:22.14.0-bookworm-slim`, pnpm `9.15.4`, frozen lockfile. The API runtime runs `pnpm install --prod`. Direct devDependencies are omitted. `better-auth` optional peers recorded in the lockfile (`vitest`, `next`, and their tools) still install; dropping them would require a lockfile change, so they remain.
 - `NODE_ENV=production` on API-family services — auth env must be supplied by compose (no dev Zod defaults).
 - Local-only compose values: `BETTER_AUTH_SECRET` (dev fallback string). `BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL` default to `http://localhost:3000` and follow `PUBLIC_APP_URL` when the published web port is not 3000, so Origin checks match the browser origin.
-- Process user: `node`. Upload scratch: `TMPDIR=/tmp/rag-scratch` on API (`tmpfs`, uid 1000, bounded size). Not a host bind mount.
+- Process user: `node`. Upload scratch uses `TMPDIR=/tmp/rag-scratch` in the writable API container filesystem, owned by uid 1000.
 - Linux `@napi-rs/canvas` native binary plus `pdfjs-dist` `standard_fonts` via production `node_modules`. Debian runtime libs for canvas validated with `ldd` at image build.
 - No `.env` or secrets baked into image layers.
 
 ### Worker behavior on this branch
 
-- **Ingest worker**: still a stub (`worker.ts` logs and exits `0`). Compose `restart: on-failure` avoids a busy-loop on clean exit; a future long-running worker would restart on crash.
+- **Ingest worker**: Compose forwards runtime Azure OpenAI or OpenAI settings. Without a complete provider configuration, the service logs that preparation is paused and exits successfully. The API continues to accept queued uploads.
 - **Blob-delete worker**: real loop; `restart: unless-stopped`.
 - Ingest dispatch in the API is unchanged (publish + recovery interval).
 
@@ -106,3 +106,6 @@ Planned target (documentation only — **no live URL**, no deployment in this un
 - One **manual migration Job** per release (compiled `migrate.js`, same `dist/drizzle` layout).
 - Azure Blob + Storage Queues in cloud (`ragwhystoredn2612`); managed identity adapter and spend caps to be reviewed before cutover.
 - Azure OpenAI (`ragwhy-ai-dn2612`) wired via env/Key Vault when product slices require it.
+## Combined local verification
+
+Built both images and started the isolated Compose project with the compiled ingest and purge processes, PostgreSQL and Azurite. A local deterministic model service exercised provider configuration without paid calls. The public origin passed signup and session retrieval, upload-to-ready, v2 activation while preserving v1, exact v1 byte ranges and HEAD length, hard delete and physical blob purge. A repeat run of the compiled migration command left three migrations applied. The API ran as uid 1000 with writable upload scratch, and the ingest process exited successfully with a clear message when run without model settings.
