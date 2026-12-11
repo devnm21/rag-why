@@ -36,8 +36,10 @@ Update this file after every meaningful implementation change.
 
 - **Compiled worker smoke**: The public Next.js API path, actual ingest and purge processes, disposable PostgreSQL and Azurite, and a local deterministic Azure-format model endpoint completed upload → ready brief → v2 activation → old v1 file access → hard delete → blob purge. A second migration run left exactly three migration records. Integrated typecheck, all 205 tests, and production build passed.
 
+- **Unit 04 evidence and ranking slice**: Deterministic RRF with validated reranker order, eligible citation marker parsing, and a conservative release gate using exact excerpts and table evidence. Tests cover unsupported claims, wrong units and numbers, malformed status, and conflicts. The queries and chat transport follow.
+
 ## In Progress
-- Unit 04 retrieval ranking and evidence checks.
+- Unit 04 owner-scoped retrieval, conversation persistence, and SSE/verification.
 - Unit 07 workspace and conversation wiring, including the Source Inspector browser check.
 
 ## Next Up
@@ -65,6 +67,8 @@ Update this file after every meaningful implementation change.
 - **Unit 01 additions**: `active_document_chunks` view filters `documents.active_version_id` + `document_versions.status = 'ready'`. `documents.active_version_id` composite FK uses `ON DELETE NO ACTION` so active versions cannot be deleted until deactivated. Better Auth `session.cookieCache.enabled = false` for immediate sign-out. `BETTER_AUTH_*` + `NEXT_PUBLIC_APP_URL` env validation with dev-only localhost defaults.
 
 ## Caught AI Mistakes
+
+- **Unit 04 evidence boundaries**: The initial gate matched `10` inside `100` and counted markers inside Markdown link labels. It now requires bounded matches and skips complete link spans. Empty conflict values are rejected.
 
 - **Unit 03 queue lease**: The first worker renewed only its database claim and could ack with an obsolete queue receipt. Joint renewals now keep the latest receipt, and deleted work is acknowledged without writing back to the vault.
 
