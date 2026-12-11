@@ -9,6 +9,7 @@ import {
   displayMessageForError,
   filePreparationState,
   filterDocumentsBySearch,
+  isAskable,
   formatScopeLabel,
   initialWorkspaceState,
   matchTargetLabel,
@@ -16,6 +17,7 @@ import {
   planPreflight,
   readyDocuments,
   removeDocument,
+  resolveAcceptedVersion,
   toWorkspaceDocument,
   upsertDocument,
   workspaceReducer,
@@ -380,6 +382,10 @@ describe("toWorkspaceDocument", () => {
     expect(swapped.lifecycle).toBe("ready");
     expect(swapped.updateState).toBe("none");
     expect(swapped.brief?.pageLabel).toBe("12 pages");
+    expect(resolveAcceptedVersion(summary({
+      activeVersion: version({ id: ALPHA_V2, versionNumber: 2 }),
+      latestVersion: version({ id: ALPHA_V2, versionNumber: 2 }),
+    }), ALPHA_V2)).toEqual({ stage: "ready", message: null });
   });
 
   it("hides the brief when the active version is not ready even if a brief is present", () => {
@@ -390,6 +396,131 @@ describe("toWorkspaceDocument", () => {
     );
     expect(mapped.brief).toBeNull();
     expect(mapped.versionLabel).toBeNull();
+  });
+});
+
+describe("resolveAcceptedVersion", () => {
+  const readyV1 = version();
+
+  it("stays preparing for a queued v2 while v1 remains askable", () => {
+    const preparing = summary({
+      activeVersion: readyV1,
+      latestVersion: version({
+        id: ALPHA_V2,
+        versionNumber: 2,
+        status: "queued",
+        ingestStage: "queued",
+        completedAt: null,
+      }),
+    });
+    const mapped = toWorkspaceDocument(preparing);
+    expect(isAskable(mapped)).toBe(true);
+    expect(mapped.lifecycle).toBe("ready");
+    expect(mapped.versionLabel).toBe("v1");
+    expect(mapped.updateState).toBe("preparing");
+    expect(resolveAcceptedVersion(preparing, ALPHA_V2)).toEqual({
+      stage: "preparing",
+      message: null,
+    });
+    expect(resolveAcceptedVersion(preparing, ALPHA_V1)).toEqual({
+      stage: "ready",
+      message: null,
+    });
+  });
+
+  it("stays preparing while v2 is processing", () => {
+    const processing = summary({
+      activeVersion: readyV1,
+      latestVersion: version({
+        id: ALPHA_V2,
+        versionNumber: 2,
+        status: "processing",
+        ingestStage: "chunking",
+        completedAt: null,
+      }),
+    });
+    expect(resolveAcceptedVersion(processing, ALPHA_V2)).toEqual({
+      stage: "preparing",
+      message: null,
+    });
+    expect(isAskable(toWorkspaceDocument(processing))).toBe(true);
+  });
+
+  it("reports v2 failed without treating the askable v1 as success", () => {
+    const failed = summary({
+      activeVersion: readyV1,
+      latestVersion: version({
+        id: ALPHA_V2,
+        versionNumber: 2,
+        status: "failed",
+        failure: { message: "Processing failed", retryable: true },
+      }),
+    });
+    const mapped = toWorkspaceDocument(failed);
+    expect(isAskable(mapped)).toBe(true);
+    expect(mapped.updateState).toBe("failed");
+    expect(mapped.retryable).toBe(true);
+    expect(resolveAcceptedVersion(failed, ALPHA_V2)).toEqual({
+      stage: "failed",
+      message: "Processing failed",
+    });
+  });
+
+  it("reports ready only after the accepted v2 is active", () => {
+    const activated = summary({
+      activeVersion: version({ id: ALPHA_V2, versionNumber: 2, pageCount: 4 }),
+      latestVersion: version({ id: ALPHA_V2, versionNumber: 2, pageCount: 4 }),
+      brief: {
+        summary: "Updated summary.",
+        docType: "Policy",
+        statedEffectiveDate: "2 Jan 2026",
+        starterQuestions: ["What changed?"],
+      },
+    });
+    const mapped = toWorkspaceDocument(activated);
+    expect(isAskable(mapped)).toBe(true);
+    expect(mapped.versionLabel).toBe("v2");
+    expect(mapped.updateState).toBe("none");
+    expect(mapped.brief?.summary).toBe("Updated summary.");
+    expect(resolveAcceptedVersion(activated, ALPHA_V2)).toEqual({
+      stage: "ready",
+      message: null,
+    });
+    expect(resolveAcceptedVersion(activated, ALPHA_V1)).toBeNull();
+  });
+
+  it("does not fall back to another version when the accepted id is absent", () => {
+    const preparing = summary({
+      activeVersion: readyV1,
+      latestVersion: version({
+        id: ALPHA_V2,
+        versionNumber: 2,
+        status: "queued",
+        ingestStage: "queued",
+        completedAt: null,
+      }),
+    });
+    expect(resolveAcceptedVersion(preparing, "00000000-0000-4000-8000-000000000099")).toBeNull();
+  });
+
+  it("keeps an activated v2 ready when a newer file is preparing", () => {
+    const newer = summary({
+      activeVersion: version({ id: ALPHA_V2, versionNumber: 2 }),
+      latestVersion: version({
+        id: "00000000-0000-4000-8000-000000000013",
+        versionNumber: 3,
+        status: "processing",
+        ingestStage: "extracting",
+        completedAt: null,
+      }),
+    });
+    expect(resolveAcceptedVersion(newer, ALPHA_V2)).toEqual({ stage: "ready", message: null });
+    expect(resolveAcceptedVersion(newer, "00000000-0000-4000-8000-000000000013")).toEqual({
+      stage: "preparing",
+      message: null,
+    });
+    expect(toWorkspaceDocument(newer).versionLabel).toBe("v2");
+    expect(toWorkspaceDocument(newer).updateState).toBe("preparing");
   });
 });
 

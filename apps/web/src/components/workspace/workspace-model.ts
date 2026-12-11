@@ -21,6 +21,8 @@ export type UpdateState = "none" | "preparing" | "failed";
 
 export type FilePreparationState = "preparing" | "ready" | "failed";
 
+export type AcceptedVersionOutcome = { stage: FilePreparationState; message: string | null };
+
 export type WorkspaceDocument = {
   id: string;
   name: string;
@@ -226,16 +228,35 @@ export function formatPageLabel(pageCount: number | null): string | null {
   return pageCount === 1 ? "1 page" : `${pageCount} pages`;
 }
 
-/** Outcome of the newest file, independent of whether an older active version is still askable. */
+/** Status of one version id: latest when it matches, otherwise active. Null if that id is absent. */
+export function resolveAcceptedVersion(
+  document: DocumentSummary,
+  versionId: string,
+): AcceptedVersionOutcome | null {
+  const latest = document.latestVersion;
+  const active = document.activeVersion;
+  const version = latest?.id === versionId ? latest : active?.id === versionId ? active : null;
+  if (!version) {
+    return null;
+  }
+  if (version.status === "failed") {
+    return {
+      stage: "failed",
+      message: version.failure?.message ?? "This file could not be prepared.",
+    };
+  }
+  if (version.status === "ready") {
+    return { stage: "ready", message: null };
+  }
+  return { stage: "preparing", message: null };
+}
+
 export function filePreparationState(document: DocumentSummary): FilePreparationState {
-  const status = document.latestVersion?.status;
-  if (status === "ready") {
-    return "ready";
+  const latestId = document.latestVersion?.id;
+  if (!latestId) {
+    return "preparing";
   }
-  if (status === "failed") {
-    return "failed";
-  }
-  return "preparing";
+  return resolveAcceptedVersion(document, latestId)?.stage ?? "preparing";
 }
 
 function updateStateFor(

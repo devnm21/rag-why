@@ -15,8 +15,8 @@ import type { CatalogState } from "./VaultPanel";
 import type { UploadItem } from "./UploadPanel";
 import {
   displayMessageForError,
-  filePreparationState,
   isAskable,
+  resolveAcceptedVersion,
   mergeDocumentLists,
   planPreflight,
   removeDocument,
@@ -48,6 +48,7 @@ function newUploadItem(file: File): UploadItem {
     message: null,
     preflight: null,
     documentId: null,
+    versionId: null,
   };
 }
 
@@ -201,27 +202,33 @@ export function useDocumentCatalog(
     setUploadItems((previous) => {
       let changed = false;
       const next = previous.map((item) => {
-        if (!item.documentId || (item.stage !== "preparing" && item.stage !== "storing")) {
+        const tracksLatest =
+          item.stage === "preparing" ||
+          item.stage === "storing" ||
+          item.stage === "failed";
+        if (!item.documentId || !item.versionId || !tracksLatest) {
           return item;
         }
         const doc = documents.find((entry) => entry.id === item.documentId);
         if (!doc) {
           return item;
         }
-        const outcome = filePreparationState(doc);
-        if (outcome === "ready") {
+        const outcome = resolveAcceptedVersion(doc, item.versionId);
+        if (!outcome) {
+          return item;
+        }
+        if (outcome.stage === "ready") {
           changed = true;
           return { ...item, stage: "ready" as const, message: null };
         }
-        if (outcome === "failed") {
+        if (outcome.stage === "failed") {
+          if (item.stage === "failed" && item.message === outcome.message) {
+            return item;
+          }
           changed = true;
-          return {
-            ...item,
-            stage: "failed" as const,
-            message: doc.latestVersion?.failure?.message ?? "This file could not be prepared.",
-          };
+          return { ...item, stage: "failed" as const, message: outcome.message };
         }
-        if (item.stage === "storing") {
+        if (item.stage !== "preparing") {
           changed = true;
           return { ...item, stage: "preparing" as const, message: null };
         }
@@ -288,6 +295,7 @@ export function useDocumentCatalog(
       updateUploadItem(item.id, {
         stage: "preparing",
         documentId: created.id,
+        versionId: created.latestVersion?.id ?? null,
         message: null,
       });
     } catch (error) {
@@ -306,6 +314,7 @@ export function useDocumentCatalog(
       updateUploadItem(item.id, {
         stage: "preparing",
         documentId: updated.id,
+        versionId: updated.latestVersion?.id ?? null,
         message: null,
       });
     } catch (error) {

@@ -19,6 +19,8 @@ export type UploadItem = {
   message: string | null;
   preflight: UploadPreflightResponse | null;
   documentId: string | null;
+  /** Version id from the create or update response. Null until the API accepts the file. */
+  versionId: string | null;
 };
 
 type UploadPanelProps = {
