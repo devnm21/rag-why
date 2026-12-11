@@ -71,3 +71,50 @@ export function parseCsvRecords(source: string): CsvRecord[] {
 
   return records;
 }
+
+/** Decode one RFC-style CSV record (no record separators). */
+export function decodeCsvFields(record: string): string[] {
+  const fields: string[] = [];
+  let current = "";
+  let i = 0;
+  let inQuotes = false;
+
+  while (i < record.length) {
+    const ch = record[i] ?? "";
+
+    if (inQuotes) {
+      if (ch === '"') {
+        if (record[i + 1] === '"') {
+          current += '"';
+          i += 2;
+          continue;
+        }
+        inQuotes = false;
+        i += 1;
+        continue;
+      }
+      current += ch;
+      i += 1;
+      continue;
+    }
+
+    if (ch === '"') {
+      inQuotes = true;
+      i += 1;
+      continue;
+    }
+
+    if (ch === ",") {
+      fields.push(current);
+      current = "";
+      i += 1;
+      continue;
+    }
+
+    current += ch;
+    i += 1;
+  }
+
+  fields.push(current);
+  return fields;
+}

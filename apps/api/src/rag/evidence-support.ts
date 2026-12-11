@@ -1,5 +1,12 @@
 import type { EvidenceCandidate, EvidenceFallbackReason } from "./evidence-gate.js";
 import { boundedIncludes, collapseWhitespace, eligibleMarkersInBlock } from "./markers.js";
+import {
+  parsePipeTable,
+  resolveSourceTable,
+  type EvidenceHeaderSource,
+} from "./table-evidence.js";
+
+export { parsePipeTable } from "./table-evidence.js";
 
 const CONNECTIVES = new Set([
   "the",
@@ -30,40 +37,6 @@ const CONNECTIVES = new Set([
   "be",
 ]);
 
-type TableRow = string[];
-
-function splitPipeRow(line: string): string[] {
-  let trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
-  return trimmed.split("|").map((cell) => cell.trim());
-}
-
-export function parsePipeTable(block: string): { headers: string[]; rows: TableRow[] } | null {
-  const lines = block.split("\n").filter((line) => line.trim());
-  if (lines.length < 2) {
-    return null;
-  }
-  return {
-    headers: splitPipeRow(lines[0] ?? ""),
-    rows: lines.slice(2).map((line) => splitPipeRow(line)),
-  };
-}
-
-export function parseSourceTable(
-  candidate: EvidenceCandidate,
-): { headers: string[]; rows: TableRow[] } | null {
-  if (candidate.location.kind === "csv") {
-    const lines = candidate.sourceExcerpt.split("\n").filter((line) => line.trim());
-    if (lines.length === 0) {
-      return null;
-    }
-    return {
-      headers: (lines[0] ?? "").split(",").map((cell) => cell.trim()),
-      rows: lines.slice(1).map((line) => line.split(",").map((cell) => cell.trim())),
-    };
-  }
-  return parsePipeTable(candidate.sourceExcerpt);
-}
-
 function headerIndex(headers: string[], name: string): number {
   const target = name.trim();
   return headers.findIndex((header) => header.trim() === target);
@@ -71,7 +44,10 @@ function headerIndex(headers: string[], name: string): number {
 
 export function isPipeTableBlock(block: string): boolean {
   const lines = block.split("\n").filter((line) => line.trim());
-  return lines.length >= 2 && Boolean(lines[0]?.includes("|") && /\|\s*[-:]+/.test(lines[1] ?? ""));
+  if (lines.length < 2) {
+    return false;
+  }
+  return parsePipeTable(block) !== null;
 }
 
 export function proseClaimFails(
@@ -101,6 +77,7 @@ export function proseClaimFails(
 export function tableBlockFails(
   block: string,
   byMarker: Map<number, EvidenceCandidate>,
+  headerSources: readonly EvidenceHeaderSource[] = [],
 ): EvidenceFallbackReason | null {
   const parsed = parsePipeTable(block);
   if (!parsed?.rows.length) {
@@ -113,14 +90,14 @@ export function tableBlockFails(
     }
     const rowMarker = markers[0] ?? 0;
     const candidate = byMarker.get(rowMarker);
-    const source = candidate ? parseSourceTable(candidate) : null;
+    const source = candidate ? resolveSourceTable(candidate, headerSources) : null;
     if (!candidate || !source) {
       return candidate ? "unsupported_claim" : "unsupported_marker";
     }
     if (parsed.headers.some((header) => headerIndex(source.headers, header) < 0)) {
       return "unsupported_claim";
     }
-    let matched: TableRow | null = null;
+    let matched: string[] | null = null;
     for (const sourceRow of source.rows) {
       let rowOk = true;
       let nonEmpty = false;

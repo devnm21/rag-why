@@ -7,11 +7,11 @@ import {
 import {
   isPipeTableBlock,
   parsePipeTable,
-  parseSourceTable,
   proseClaimFails,
   tableBlockFails,
   valuesConflict,
 } from "./evidence-support.js";
+import { resolveSourceTable, type EvidenceHeaderSource } from "./table-evidence.js";
 import {
   bodyHasUnsupportedMarker,
   boundedIncludes,
@@ -166,7 +166,13 @@ function toCitation(candidate: EvidenceCandidate): CitationSnapshot {
   });
 }
 
-function releaseConflict(body: string, byMarker: Map<number, EvidenceCandidate>): ReleasedAnswer {
+export type { EvidenceHeaderSource } from "./table-evidence.js";
+
+function releaseConflict(
+  body: string,
+  byMarker: Map<number, EvidenceCandidate>,
+  headerSources: readonly EvidenceHeaderSource[],
+): ReleasedAnswer {
   const blocks = splitAnswerBodyIntoBlocks(body.trim());
   const table = blocks.length === 1 && isPipeTableBlock(blocks[0] ?? "") ? parsePipeTable(blocks[0] ?? "") : null;
   if (
@@ -191,7 +197,11 @@ function releaseConflict(body: string, byMarker: Map<number, EvidenceCandidate>)
   const valueRight = collapseWhitespace((rowB?.[1] ?? "").replace(/\[\d+\]/g, ""));
   const issueOk = (candidate: EvidenceCandidate) =>
     boundedIncludes(collapseWhitespace(candidate.sourceExcerpt), issueA) ||
-    Boolean(parseSourceTable(candidate)?.headers.some((header) => collapseWhitespace(header) === issueA));
+    Boolean(
+      resolveSourceTable(candidate, headerSources)?.headers.some(
+        (header) => collapseWhitespace(header) === issueA,
+      ),
+    );
   if (
     issueA !== issueB ||
     !issueA ||
@@ -225,7 +235,11 @@ function releaseConflict(body: string, byMarker: Map<number, EvidenceCandidate>)
   };
 }
 
-function releaseAnswered(body: string, byMarker: Map<number, EvidenceCandidate>): ReleasedAnswer {
+function releaseAnswered(
+  body: string,
+  byMarker: Map<number, EvidenceCandidate>,
+  headerSources: readonly EvidenceHeaderSource[],
+): ReleasedAnswer {
   const kept: string[] = [];
   const used = new Set<number>();
   for (const block of splitAnswerBodyIntoBlocks(body)) {
@@ -238,7 +252,9 @@ function releaseAnswered(body: string, byMarker: Map<number, EvidenceCandidate>)
     if (!candidate) {
       return abstain("unsupported_marker");
     }
-    const fail = isPipeTableBlock(block) ? tableBlockFails(block, byMarker) : proseClaimFails(block, marker, candidate);
+    const fail = isPipeTableBlock(block)
+      ? tableBlockFails(block, byMarker, headerSources)
+      : proseClaimFails(block, marker, candidate);
     if (fail) {
       return abstain(fail);
     }
@@ -263,8 +279,17 @@ function releaseAnswered(body: string, byMarker: Map<number, EvidenceCandidate>)
   };
 }
 
-export function releaseAnswerDraft(draft: string, candidates: readonly EvidenceCandidate[]): ReleasedAnswer {
+export type ReleaseAnswerOptions = {
+  headerSources?: readonly EvidenceHeaderSource[];
+};
+
+export function releaseAnswerDraft(
+  draft: string,
+  candidates: readonly EvidenceCandidate[],
+  options?: ReleaseAnswerOptions,
+): ReleasedAnswer {
   assertEvidenceCandidates(candidates);
+  const headerSources = options?.headerSources ?? [];
   const byMarker = new Map(candidates.map((candidate) => [candidate.marker, candidate]));
   const allowed = new Set(candidates.map((candidate) => candidate.marker));
   const parsed = parseStatusDraft(draft);
@@ -285,9 +310,9 @@ export function releaseAnswerDraft(draft: string, candidates: readonly EvidenceC
       };
     }
     case "conflict":
-      return releaseConflict(parsed.body, byMarker);
+      return releaseConflict(parsed.body, byMarker, headerSources);
     case "answered":
-      return releaseAnswered(parsed.body, byMarker);
+      return releaseAnswered(parsed.body, byMarker, headerSources);
     default:
       return assertNever(parsed.status);
   }

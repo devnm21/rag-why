@@ -27,3 +27,14 @@ export function renderEvidencePrompt(candidates: readonly EvidenceCandidate[]): 
   }
   return sections.join("\n");
 }
+
+/** Omits candidates whose version is not the scoped active version for their document. */
+export function renderScopedEvidencePrompt(
+  candidates: readonly EvidenceCandidate[],
+  activeVersionByDocument: ReadonlyMap<string, string>,
+): string {
+  const filtered = candidates.filter(
+    (candidate) => activeVersionByDocument.get(candidate.documentId) === candidate.versionId,
+  );
+  return renderEvidencePrompt(filtered);
+}

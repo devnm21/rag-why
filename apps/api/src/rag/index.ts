@@ -13,4 +13,5 @@ export {
   type EvidenceFallbackReason,
   type ReleasedAnswer,
 } from "./evidence-gate.js";
-export { renderEvidencePrompt } from "./evidence-prompt.js";
+export { renderEvidencePrompt, renderScopedEvidencePrompt } from "./evidence-prompt.js";
+export type { EvidenceHeaderSource } from "./table-evidence.js";
