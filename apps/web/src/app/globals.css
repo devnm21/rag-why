@@ -258,3 +258,33 @@ button.inspector-card-main { cursor: pointer; }
 .inspector-canvas-wrap { position: relative; display: block; width: fit-content; max-width: 100%; margin-inline: auto; line-height: 0; }
 .inspector-canvas { display: block; max-width: 100%; height: auto; }
 .inspector-highlight { position: absolute; background-color: var(--bg-citation-highlight); opacity: 0.55; pointer-events: none; }
+
+/* Workspace chat (Unit 07 wiring). Tokens only; no raw hex. */
+.ws-inspector-pane { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border-default); background-color: var(--bg-surface); }
+.ws-selection-review { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--state-warning); border-radius: 0.75rem; background-color: var(--state-warning-bg); color: var(--state-warning); font-size: 0.875rem; min-width: 0; }
+.ws-selection-review p { margin: 0; overflow-wrap: anywhere; }
+.chat-thread { display: flex; flex-direction: column; gap: 20px; min-width: 0; max-width: 48rem; }
+.chat-live-region { margin: 0; min-height: 1px; color: var(--text-muted); font-size: 0.875rem; }
+.chat-turn { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.chat-question { align-self: flex-end; max-width: 85%; margin: 0; padding: 10px 14px; border-radius: 0.75rem; background-color: var(--bg-subtle); color: var(--text-primary); font-size: 0.9375rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-assistant { min-width: 0; padding: 14px 16px; border: 1px solid var(--border-default); border-radius: 0.75rem; background-color: var(--bg-surface); color: var(--text-primary); font-size: 0.9375rem; line-height: 1.55; }
+.chat-assistant--abstained { background-color: var(--state-abstain-bg); border-color: var(--state-abstain); }
+.chat-assistant--conflict { background-color: var(--state-warning-bg); border-color: var(--state-warning); }
+.chat-assistant--interrupted, .chat-assistant--couldnt-check { border-color: var(--border-strong); }
+.chat-status-label { margin: 0 0 8px; font-weight: 700; color: var(--text-primary); overflow-wrap: anywhere; }
+.chat-turn-hint { margin: 0 0 8px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.chat-turn-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.chat-markdown { min-width: 0; overflow-wrap: anywhere; }
+.chat-markdown p { margin: 0 0 10px; overflow-wrap: anywhere; }
+.chat-markdown p:last-child { margin-bottom: 0; }
+.chat-list { margin: 0 0 10px; padding-left: 22px; }
+.chat-list li { margin-bottom: 4px; overflow-wrap: anywhere; }
+.chat-code-block { margin: 0 0 10px; padding: 12px; overflow-x: auto; border-radius: 0.5rem; background-color: var(--bg-subtle); font-family: var(--font-mono), monospace; font-size: 0.875rem; max-width: 100%; }
+.chat-citation-pill { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; margin: 0 2px; padding: 4px 10px; vertical-align: middle; border: 1px solid var(--accent-citation-fg); border-radius: 0.375rem; background-color: var(--accent-citation-bg); color: var(--accent-citation-fg); font-family: var(--font-mono), monospace; font-size: 0.75rem; font-weight: 700; cursor: pointer; }
+.chat-table-scroll { overflow-x: auto; max-width: 100%; margin: 0 0 10px; border: 1px solid var(--border-default); border-radius: 0.5rem; }
+.chat-table { border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 0.875rem; }
+.chat-table th, .chat-table td { padding: 8px 12px; border: 1px solid var(--border-default); text-align: left; white-space: nowrap; }
+.chat-table th { background-color: var(--bg-subtle); font-weight: 700; }
+.chat-sources { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-default); }
+.chat-source-button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; min-width: 40px; max-width: 100%; padding: 6px 12px; border: 1px solid var(--border-input); border-radius: 0.5rem; background-color: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: 0.8125rem; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.chat-source-marker { color: var(--accent-text); font-family: var(--font-mono), monospace; font-weight: 700; }

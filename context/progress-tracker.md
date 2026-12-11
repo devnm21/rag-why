@@ -10,10 +10,11 @@ Update this file after every meaningful implementation change.
 - **Unit 02 vault API merged from `4d007d8`** — Replacement-only upload, auth, tenant vault, async blob purge, and locked citation scrub on delete are in this tree (citation-scrub lock follow-up landed on this branch). Combined install keeps `pdfjs-dist` `4.10.38` and `@napi-rs/canvas` `0.1.65` for extraction and adds Unit 02 Azure/busboy dependencies.
 
 - **Unit 07 inspector presenter integrated** — Exact citation identity, lazy PDF preview, safe quote highlights, and source status. Mounting and the conversation flow follow the Unit 04 API.
+- **Unit 07 chat + inspector wiring (2026-12-12, branch `t3/unit07-chat-inspector-wire`)** — Workspace chat wired to conversation CRUD/detail and SSE reconcile, allowlisted markdown with citation pills, Source Inspector mounted (pane/drawer/sheet), delete tombstoning in the open conversation, and selection-disappearance review. Send/retry HTTP is not mounted at parent commit `cb01189`, so end-to-end ask→cite is not claimed.
 
 ## Current Goal
 
-- Finish the ingestion worker, grounded chat API, and Source Inspector.
+- Finish the ingestion worker and grounded chat API (send/retry HTTP), then verify the wired Unit 07 chat → citation → inspector journey end to end.
 
 ## Completed
 
@@ -57,9 +58,14 @@ Update this file after every meaningful implementation change.
 - Unit 07 workspace and conversation wiring, including the Source Inspector browser check.
 - **Unit 08** — local Docker packaging done in sibling worktree; **Azure Bicep package** (`deploy/azure/`) authored and **locally checked** (`bash deploy/azure/check.sh` exit 0) in worktree `t3-06b7bbd0` / branch `t3/azure-deployment-package`. **Not deployed**; Unit 08 not fully closed.
 
+- **Unit 07 chat/inspector wiring (`t3/unit07-chat-inspector-wire`, from `cb01189`)**: `apps/web/src/lib/api/conversations.ts` (shared-Zod-parsed CRUD, one-POST send/retry, non-2xx never streamed), `apps/web/src/lib/chat/` (SSE frame parser with multibyte-safe decoding and conversation/key/attempt fencing, reconcile-from-detail decisions with no fabricated answers, marker-eligibility mirror, composer/retry-scope rules, conflict-pair extractor, focus/presentation helpers, conversation hook), `apps/web/src/components/chat/` (thread, allowlisted markdown renderer with pills, composer, inspector host, extracted brief grid/actions keeping `WorkspaceShell` under the line ceiling), inspector mounted once as pane/drawer/sheet with catalog-active currency labels, delete tombstoning plus authoritative reconcile, selection-disappearance review blocking send, and `?conversation=` URL id read in `apps/web/src/app/workspace/page.tsx`. Verified `pnpm typecheck`, full `pnpm test`, and `pnpm build` in the worktree. **Not verified / not claimed:** real ask→cite against POST messages (route unmounted at `cb01189`), cancel semantics, conflict `Inspect both` (shared detail has no canonical pair field, so the button never shows), and full upload→cite journey.
+
+- Unit 04 owner-scoped retrieval, answer SSE, and verification.
+- Unit 07 end-to-end browser verification once the Unit 04 send/retry HTTP routes land (wiring itself is built; see Completed).
+- **Unit 08 local Docker packaging** — two images, full `docker-compose.yml`, bootstrap/migrate one-shots, docs (`context/specs/08-deploy-and-submission.md`, root `README.md`). Cloud deploy **not** started.
 ## Next Up
 
-- Finish the Unit 04 chat API and connect Unit 07 chat to the vault.
+- Finish the Unit 04 chat API (send/retry/cancel HTTP + SSE), then run the signed-in upload → scope → send → cite → inspect → return browser pass against the wired Unit 07 UI on non-default ports with a disposable `rag_why_u07_*` database.
 
 ## Open Questions
 
@@ -87,6 +93,7 @@ Update this file after every meaningful implementation change.
 
 - **Unit 04 table evidence**: Physical-line and comma splitting confused quoted CSV cells, and loose pipe parsing could accept a body row as a header. Logical CSV records and strict Markdown separators now preserve cell boundaries. A continuation needs a verified header from the same version.
 
+- **Unit 07 wiring — missing direct `zod` dependency and classic-runtime JSX**: **Symptom:** web typecheck failed with `TS2307 Cannot find module 'zod'` for the new SSE schemas, and Vitest server-render tests failed with `React is not defined`. **Root cause:** `zod` was only a transitive dependency through `@rag/shared` (pnpm does not expose transitive deps), and Vitest/esbuild transforms JSX with the classic runtime while Next uses the automatic runtime. **Fix:** added `zod@^3.24.2` as a direct `@rag/web` dependency (resolves to the already-locked 3.25.76) and imported React in the server-rendered chat components. Re-verified with typecheck, tests, and build.
 - **Unit 04 retry fencing**: The first store could reopen an older interrupted turn while a newer turn was running. Retry now checks the latest turn under the conversation lock before reopening its slot. Review also reconciled the message role constraint with the Drizzle schema.
 
 - **Unit 07 mounted PDF preview**: The unmounted build missed web imports that Next could not resolve when the presenter was used. The viewer also treated pdf.js's `MissingPDFException` as a generic preview failure and left the quote visible. Extensionless imports and explicit missing-response classification passed an isolated mounted production build and real browser 206/404 checks.

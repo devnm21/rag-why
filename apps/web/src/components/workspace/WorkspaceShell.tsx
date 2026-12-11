@@ -1,9 +1,15 @@
 "use client";
 
-import { FolderOpen, Plus, Send } from "lucide-react";
-import { useEffect, useId, useReducer, useRef, useState } from "react";
+import { FolderOpen, Plus } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useId, useMemo, useReducer, useRef, useState } from "react";
+import { ChatComposer } from "../chat/ChatComposer";
+import { ChatThread } from "../chat/ChatThread";
+import { WorkspaceInspector, type InspectorSelection } from "../chat/WorkspaceInspector";
+import { useChatActions } from "../chat/useChatActions";
 import { OverlayDialog } from "../ui/OverlayDialog";
 import { BriefDialog, DeleteDialog, ScopeDialog } from "./DocumentDialogs";
+import { BriefGrid } from "./BriefGrid";
 import { UploadPanel } from "./UploadPanel";
 import { useDocumentCatalog } from "./useDocumentCatalog";
 import { VaultPanel } from "./VaultPanel";
@@ -16,6 +22,12 @@ import {
   type WorkspaceDocument,
   type WorkspaceShellProps,
 } from "./workspace-model";
+import { canSendQuestion, shouldSendOnKey } from "../../lib/chat/composer";
+import { closeFocusTarget, inspectorPresentation } from "../../lib/chat/focus";
+import {
+  isConversationId,
+  useConversationChat,
+} from "../../lib/chat/useConversationChat";
 
 type Viewport = "desktop" | "tablet" | "mobile";
 
@@ -25,9 +37,14 @@ function viewportFromMatches(desktop: boolean, tablet: boolean): Viewport {
   return "mobile";
 }
 
-export function WorkspaceShell({ email, initialTheme }: WorkspaceShellProps) {
+export function WorkspaceShell({ email, initialTheme, initialConversationId }: WorkspaceShellProps) {
+  const router = useRouter();
   const [state, dispatch] = useReducer(workspaceReducer, initialWorkspaceState);
   const [viewport, setViewport] = useState<Viewport>("desktop");
+  const [inspectorWidth, setInspectorWidth] = useState(1440);
+  const [inspector, setInspector] = useState<InspectorSelection | null>(null);
+  const unauthorizedRef = useRef(false);
+  const initialLoadRef = useRef(false);
   const centerScrollRef = useRef<HTMLElement>(null);
   const invokerRef = useRef<HTMLElement | null>(null);
   const documentsButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -35,6 +52,22 @@ export function WorkspaceShell({ email, initialTheme }: WorkspaceShellProps) {
   const searchId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const askDescriptionId = `ask-desc-${searchId}`;
   const draftId = `draft-${searchId}`;
+
+  const chat = useConversationChat({
+    onUnauthorized: () => {
+      unauthorizedRef.current = true;
+      setInspector(null);
+      dispatch({ type: "new-chat" });
+      router.replace("/sign-in");
+    },
+    onConversationIdChange: (conversationId) => {
+      if (conversationId !== null) {
+        router.replace(`/workspace?conversation=${encodeURIComponent(conversationId)}`, {
+          scroll: false,
+        });
+      }
+    },
+  });
 
   const {
     workspaceDocuments,
@@ -54,20 +87,44 @@ export function WorkspaceShell({ email, initialTheme }: WorkspaceShellProps) {
     setDeleteError,
     deleting,
     confirmDelete,
-  } = useDocumentCatalog(dispatch);
+  } = useDocumentCatalog(dispatch, {
+    onDocumentDeleted: (documentId) => {
+      chat.tombstoneDocument(documentId);
+      void chat.reconcileConversation();
+    },
+  });
 
   useEffect(() => {
     const desktopQuery = window.matchMedia("(min-width: 1024px)");
     const tabletQuery = window.matchMedia("(min-width: 768px)");
-    const update = () =>
+    const wideQuery = window.matchMedia("(min-width: 1280px)");
+    const update = () => {
       setViewport(viewportFromMatches(desktopQuery.matches, tabletQuery.matches));
+      setInspectorWidth(window.innerWidth);
+    };
     update();
     desktopQuery.addEventListener("change", update);
     tabletQuery.addEventListener("change", update);
+    wideQuery.addEventListener("change", update);
     return () => {
       desktopQuery.removeEventListener("change", update);
       tabletQuery.removeEventListener("change", update);
+      wideQuery.removeEventListener("change", update);
     };
+  }, []);
+
+  useEffect(() => {
+    if (initialLoadRef.current || !isConversationId(initialConversationId)) {
+      return;
+    }
+    initialLoadRef.current = true;
+    void chat.loadConversation(initialConversationId ?? "").then((loaded) => {
+      if (!loaded && !unauthorizedRef.current) {
+        router.replace("/workspace", { scroll: false });
+      }
+    });
+    // Load once from the URL id; later changes arrive through the chat hook.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -122,6 +179,70 @@ export function WorkspaceShell({ email, initialTheme }: WorkspaceShellProps) {
   const inspectedReadyDocument =
     inspectedDocument?.brief != null ? inspectedDocument : null;
 
+  const inspectorPresentationKind = inspectorPresentation(inspectorWidth);
+  const selectionReviewPending = state.selectionReviewIds.length > 0;
+  const explicitScopeIds = ready
+    .map((document) => document.id)
+    .filter((id) => state.selectedDocumentIds.includes(id));
+  const canSend = canSendQuestion({
+    draft: state.draft,
+    selectedDocumentIds: explicitScopeIds,
+    selectionReviewPending,
+  });
+  const sendBusy = chat.busyTurnKey !== null;
+
+  const { handleNewChat, handleSend, handleRetry, openInspectorFor, closeInspector } =
+    useChatActions({
+      chat,
+      readyDocumentIds: ready.map((document) => document.id),
+      selectedDocumentIds: state.selectedDocumentIds,
+      draft: state.draft,
+      explicitScopeIds,
+      canSend,
+      sendBusy,
+      centerScrollTop: state.centerScrollTop,
+      invokerRef,
+      centerScrollRef,
+      saveCenterScroll,
+      openSurface: (surface, invoker) => openSurface(surface, invoker),
+      clearDeleteTarget: () => {
+        setDeleteTarget(null);
+        setDeleteError(null);
+      },
+      closeSurfaces: () => dispatch({ type: "close-surface" }),
+      clearDraft: () => dispatch({ type: "draft-changed", draft: "" }),
+      setInspector,
+      resetConversationUrl: () => {
+        dispatch({ type: "new-chat" });
+        router.replace("/workspace", { scroll: false });
+      },
+    });
+
+  const activeVersionByDocumentId = useMemo(
+    () =>
+      new Map(
+        workspaceDocuments.map((document) => [document.id, document.activeVersionId]),
+      ),
+    [workspaceDocuments],
+  );
+
+  const inspectorElement = inspector ? (
+    <WorkspaceInspector
+      selection={inspector}
+      turns={chat.turns}
+      activeVersionByDocumentId={activeVersionByDocumentId}
+      presentation={inspectorPresentationKind}
+      invokerRef={invokerRef}
+      onSelectSource={(versionId) =>
+        setInspector((previous) =>
+          previous ? { ...previous, selectedVersionId: versionId } : previous,
+        )
+      }
+      onExactSourceMissing={() => void chat.reconcileConversation()}
+      onClose={closeInspector}
+    />
+  ) : null;
+
   const vaultPanel = (
     <VaultPanel
       documents={workspaceDocuments}
@@ -144,7 +265,14 @@ export function WorkspaceShell({ email, initialTheme }: WorkspaceShellProps) {
     />
   );
 
-  const overlayOpen = vaultDialogOpen || scopeDialogOpen || briefDialogOpen || deleteDialogOpen;
+  const inspectorOverlayOpen =
+    inspector !== null && inspectorPresentationKind !== "pane";
+  const overlayOpen =
+    vaultDialogOpen ||
+    scopeDialogOpen ||
+    briefDialogOpen ||
+    deleteDialogOpen ||
+    inspectorOverlayOpen;
 
   return (
     <main className="workspace-frame">
@@ -204,14 +332,16 @@ export function WorkspaceShell({ email, initialTheme }: WorkspaceShellProps) {
           <button
             type="button"
             className="ws-button-secondary ws-new-chat"
-            onClick={() => dispatch({ type: "new-chat" })}
+            onClick={handleNewChat}
           >
             <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             New chat
           </button>
         </div>
         <div className="ws-center-scroll">
-          <h1 className="ws-page-title">Document briefs</h1>
+          <h1 className="ws-page-title">
+            {chat.turns.length > 0 ? "Conversation" : "Document briefs"}
+          </h1>
           <UploadPanel
             items={uploadItems}
             onChooseFiles={chooseFiles}
@@ -220,7 +350,32 @@ export function WorkspaceShell({ email, initialTheme }: WorkspaceShellProps) {
           {actionError ? (
             <p className="ws-doc-failure ws-action-error" role="alert">{actionError}</p>
           ) : null}
-          {catalogState === "loading" ? (
+          {chat.threadError ? (
+            <p className="ws-doc-failure ws-action-error" role="alert">{chat.threadError}</p>
+          ) : null}
+          {chat.turns.length > 0 || chat.loadingConversation ? (
+            chat.loadingConversation && chat.turns.length === 0 ? (
+              <p className="ws-empty-text" role="status">Loading conversation…</p>
+            ) : (
+              <ChatThread
+                turns={chat.turns}
+                storedScopeFor={chat.storedScopeFor}
+                readyDocumentIds={ready.map((document) => document.id)}
+                composerSelectionIds={state.selectedDocumentIds}
+                onCitationClick={(clientTurnKey, citation, invoker) =>
+                  openInspectorFor(clientTurnKey, citation, invoker)
+                }
+                onInspectBoth={(clientTurnKey, left, right, invoker) =>
+                  openInspectorFor(clientTurnKey, left, invoker, {
+                    clientTurnKey,
+                    citation: right,
+                  })
+                }
+                onRetry={handleRetry}
+                onCheckAgain={(clientTurnKey) => void chat.checkAgain(clientTurnKey)}
+              />
+            )
+          ) : catalogState === "loading" ? (
             <p className="ws-empty-text" role="status">Loading documents…</p>
           ) : catalogState === "error" ? (
             <div className="ws-empty ws-empty--orientation" role="alert">
@@ -242,100 +397,46 @@ export function WorkspaceShell({ email, initialTheme }: WorkspaceShellProps) {
           ) : visibleBriefs.length === 0 ? (
             <p className="ws-empty-text">No documents match your search.</p>
           ) : (
-            <div className="ws-brief-grid">
-              {visibleBriefs.map((document) => {
-                const brief = document.brief;
-                if (!brief) return null;
-                const meta = [brief.docType, brief.effectiveDate, brief.pageLabel].filter(
-                  (value): value is string => Boolean(value),
-                );
-                return (
-                  <article key={document.id} className="ws-brief-card">
-                    <div className="ws-brief-card-head">
-                      <h2 className="ws-brief-title">{document.name}</h2>
-                      {document.versionLabel ? (
-                        <span className="ws-version-badge tabular-nums">{document.versionLabel}</span>
-                      ) : null}
-                    </div>
-                    {meta.length > 0 ? (
-                      <p className="ws-brief-meta tabular-nums">{meta.join(" · ")}</p>
-                    ) : null}
-                    {document.updateState === "preparing" ? (
-                      <p className="ws-empty-text">
-                        A new file is preparing. Questions still use this version.
-                      </p>
-                    ) : null}
-                    {document.updateState === "failed" ? (
-                      <p className="ws-empty-text">
-                        The new file failed. Questions still use this version.
-                      </p>
-                    ) : null}
-                    <p className="ws-brief-summary">{brief.summary}</p>
-                    <div className="ws-starter-list">
-                      {brief.starterQuestions.map((question) => (
-                        <button
-                          key={question}
-                          type="button"
-                          className="ws-starter-button"
-                          onClick={() =>
-                            dispatch({ type: "starter-question-selected", documentId: document.id, question })
-                          }
-                        >
-                          {question}
-                        </button>
-                      ))}
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
+            <BriefGrid
+              documents={visibleBriefs}
+              onStarterQuestion={(documentId, question) =>
+                dispatch({ type: "starter-question-selected", documentId, question })
+              }
+            />
           )}
         </div>
 
-        <div className="ws-composer">
-          <p className="ws-scope-line">
-            <span className="ws-scope-prefix">Scope for next question:</span>{" "}
-            <span>{scopeLabel.text}</span>
-            {scopeLabel.countLabel ? <span> {scopeLabel.countLabel}</span> : null}
-          </p>
-          <div className="ws-composer-row">
-            <label htmlFor={draftId} className="sr-only">Question</label>
-            <textarea
-              id={draftId}
-              className="ws-input ws-composer-input"
-              rows={2}
-              placeholder={
-                scopeLabel.countLabel === null
-                  ? "Choose documents before asking."
-                  : "Ask in the scope shown above…"
-              }
-              value={state.draft}
-              onChange={(event) => dispatch({ type: "draft-changed", draft: event.target.value })}
-            />
-            <button
-              type="button"
-              className="ws-button-primary ws-ask-button"
-              disabled
-              aria-disabled="true"
-              aria-describedby={askDescriptionId}
-            >
-              Ask
-              <Send className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-            </button>
-          </div>
-          <div className="ws-composer-foot">
-            <button
-              type="button"
-              className="ws-button-secondary"
-              aria-haspopup="dialog"
-              onClick={(event) => openSurface("scope", event.currentTarget)}
-            >
-              Choose documents
-            </button>
-            <p id={askDescriptionId} className="ws-ask-desc">Asking isn&apos;t available yet.</p>
-          </div>
-        </div>
+        <ChatComposer
+          draftId={draftId}
+          askDescriptionId={askDescriptionId}
+          draft={state.draft}
+          scopeText={scopeLabel.text}
+          scopeCountLabel={scopeLabel.countLabel}
+          explicitScopeCount={explicitScopeIds.length}
+          canSend={canSend}
+          sendBusy={sendBusy}
+          selectionReviewPending={selectionReviewPending}
+          selectionReviewCount={state.selectionReviewIds.length}
+          sendError={chat.sendError}
+          onDraftChange={(draft) => dispatch({ type: "draft-changed", draft })}
+          onSendKeyDown={(event) => {
+            if (
+              shouldSendOnKey({
+                key: event.key,
+                metaKey: event.metaKey,
+                ctrlKey: event.ctrlKey,
+                isComposing: event.nativeEvent.isComposing,
+              })
+            ) {
+              event.preventDefault();
+              void handleSend();
+            }
+          }}
+          onSend={() => void handleSend()}
+          onOpenScope={(invoker) => openSurface("scope", invoker)}
+        />
       </section>
+      {inspector && inspectorPresentationKind === "pane" ? inspectorElement : null}
       </div>
 
       {vaultDialogOpen ? (
@@ -356,7 +457,10 @@ export function WorkspaceShell({ email, initialTheme }: WorkspaceShellProps) {
           selectedDocumentIds={state.selectedDocumentIds}
           checkboxIdPrefix={searchId}
           invokerRef={invokerRef}
-          onClose={() => dispatch({ type: "close-surface" })}
+          onClose={() => {
+            dispatch({ type: "close-surface" });
+            dispatch({ type: "selection-review-dismissed" });
+          }}
           onToggle={(documentId) => dispatch({ type: "toggle-document-selected", documentId })}
         />
       ) : null}
@@ -386,6 +490,8 @@ export function WorkspaceShell({ email, initialTheme }: WorkspaceShellProps) {
           onConfirm={() => void confirmDelete()}
         />
       ) : null}
+
+      {inspector && inspectorPresentationKind !== "pane" ? inspectorElement : null}
     </main>
   );
 }
