@@ -1,0 +1,121 @@
+import type { ExtractionSource, SourceLocation } from "@rag/shared";
+import { SourceLocationSchema } from "@rag/shared";
+import { mergeLocations } from "./location-merge.js";
+import type { ChunkingOptions, IngestChunk, PreparedUnit } from "./types.js";
+import { estimateTokens, splitByTokenBudget } from "./tokens.js";
+
+type ExpandedUnit = PreparedUnit & { sourceExcerpt: string };
+
+function expandOversizedUnits(units: PreparedUnit[], maxTokens: number): ExpandedUnit[] {
+  const out: ExpandedUnit[] = [];
+  for (const unit of units) {
+    const parts = splitByTokenBudget(unit.sourceExcerpt, maxTokens);
+    if (parts.length <= 1) {
+      out.push(unit);
+      continue;
+    }
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i] ?? "";
+      out.push({
+        sourceExcerpt: part,
+        extractionSource: unit.extractionSource,
+        location: unit.location,
+        retrievalOnlyPrefix:
+          i === 0 ? unit.retrievalOnlyPrefix : unit.continuationRetrievalOnlyPrefix,
+      });
+    }
+  }
+  return out;
+}
+
+function buildRetrievalText(
+  fileLine: string | null,
+  units: ExpandedUnit[],
+): { retrievalText: string; sourceExcerpt: string } {
+  const excerpt = units.map((u) => u.sourceExcerpt).join("\n\n");
+  const prefixParts: string[] = [];
+  if (fileLine) {
+    prefixParts.push(fileLine);
+  }
+  const unitPrefix = units.find((u) => u.retrievalOnlyPrefix)?.retrievalOnlyPrefix;
+  if (unitPrefix) {
+    prefixParts.push(unitPrefix);
+  }
+  if (prefixParts.length === 0) {
+    return { retrievalText: excerpt, sourceExcerpt: excerpt };
+  }
+  const derived = prefixParts.join("\n");
+  return { retrievalText: `${derived}\n\n${excerpt}`, sourceExcerpt: excerpt };
+}
+
+function finalizeChunk(
+  chunkIndex: number,
+  units: ExpandedUnit[],
+  fileLine: string | null,
+): IngestChunk {
+  const extractionSource = units[0]?.extractionSource ?? "verbatim";
+  let location: SourceLocation = units[0]?.location ?? { kind: "text", lineStart: 1, lineEnd: 1 };
+  for (let i = 1; i < units.length; i++) {
+    const u = units[i];
+    if (u) {
+      location = mergeLocations(location, u.location);
+    }
+  }
+  const parsed = SourceLocationSchema.parse(location);
+  const { retrievalText, sourceExcerpt } = buildRetrievalText(fileLine, units);
+  return {
+    chunkIndex,
+    retrievalText,
+    sourceExcerpt,
+    extractionSource,
+    highlightable: extractionSource === "verbatim",
+    location: parsed,
+  };
+}
+
+export function packPreparedUnits(
+  units: PreparedUnit[],
+  options: ChunkingOptions,
+  filename: string | null,
+): IngestChunk[] {
+  const fileLine = filename ? `File: ${filename}` : null;
+  const expanded = expandOversizedUnits(units, options.maxTokens);
+  const chunks: IngestChunk[] = [];
+  let batch: ExpandedUnit[] = [];
+  let batchTokens = 0;
+
+  const flush = () => {
+    if (batch.length === 0) {
+      return;
+    }
+    chunks.push(finalizeChunk(chunks.length, batch, fileLine));
+    batch = [];
+    batchTokens = 0;
+  };
+
+  for (const unit of expanded) {
+    const unitTokens = estimateTokens(unit.sourceExcerpt);
+    if (batch.length > 0 && batchTokens + unitTokens > options.targetTokens) {
+      flush();
+    }
+    batch.push(unit);
+    batchTokens += unitTokens;
+  }
+  flush();
+
+  for (let i = 0; i < chunks.length; i++) {
+    const c = chunks[i];
+    if (c) {
+      c.chunkIndex = i;
+    }
+  }
+  return chunks;
+}
+
+export function singlePageChunks(
+  units: PreparedUnit[],
+  options: ChunkingOptions,
+  filename: string | null,
+): IngestChunk[] {
+  return packPreparedUnits(units, options, filename);
+}
