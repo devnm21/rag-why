@@ -45,6 +45,7 @@
 
 - **Authentication**: `Better Auth` mounted at `/api/auth/*splat` before `express.json()`, storing sessions in Postgres via `drizzleAdapter(db, { provider: "pg" })` with `httpOnly` cookies.
 - **Session Verification**: `requireAuth` resolves `auth.api.getSession({ headers: fromNodeHeaders(req.headers) })` and attaches `req.user`.
+- **Web session read**: Next.js does not host a second Better Auth server and does not add an `app/api/auth` route (that would shadow the `/api` rewrite). Browser calls use `createAuthClient()` from `better-auth/react` with no `baseURL`, so they stay on the page origin and hit the existing rewrite. Server components forward the incoming `Cookie` header to `GET ${API_INTERNAL_URL}/api/auth/get-session` with `cache: "no-store"`. HTTP 200 JSON `null` is anonymous. A 200 body with `user` and `session` objects is authenticated. Network failure, timeout, non-200, and a malformed body are an auth-service failure, not an anonymous session. The web layer must not log or render `session.token`.
 - **Ownership & Enumeration Prevention**: All queries filter `WHERE id = $id AND user_id = $userId`. Missing or unowned IDs always return `404 Not Found` (never `403`).
 
 ## Event-Driven Ingestion & Grounded Streaming RAG Model

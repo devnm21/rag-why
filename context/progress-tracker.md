@@ -4,11 +4,11 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-- **Unit 01 complete** — Shared contracts, pgvector schema, Better Auth foundation, tenant-scoped repos, and integration tests.
+- **Units 01 and 05 complete** — Database, shared contracts, Better Auth API, and web auth/theme.
 
 ## Current Goal
 
-- **Unit 02**: Document Vault, Versioning, `Make active` Rollback & Hard Delete API (`02-document-vault-api.md`).
+- **Unit 02**: Document Vault, Replacement & Hard Delete API (`02-document-vault-api.md`).
 
 ## Completed
 
@@ -20,13 +20,15 @@ Update this file after every meaningful implementation change.
 - Applied second design-review verdict (citation/versioning/privacy): Penpot page 12 gained **12J** (Q3 table-evidence inspector, pp. 6–7/18, Extracted-text labelling) and **12K** (Inspect-both: MSA §12.3 p.42/86 vs Refund Policy §9.2 p.9/12 — one consistent doc set + page counts across the journey; 12H Refund location corrected to p.11/12); 12E conflict sources renamed to MSA v1 vs Refund Policy v2 with per-source citations. **Version management removed from the UI** per product decision: modal (06) and 12F now show only Updating / Updated / Failed states applying to new answers only, old answers keep original citations, no history/rollback/Make-active surface; `ui-context.md` contracts rewritten accordingly (selection travels per question, only cited sources saved). Deletion copy aligned to build plan: immediate access loss + `verbatimQuote` scrubbing in-transaction, blob purge async via outbox/queue (12B data-handling now also discloses page images sent for Vision table extraction). Input/search boundaries moved to new `--border-input` token (light `#82807A` 3.95:1, dark `#8B8776` 4.68:1; `--border-default` is decorative-only). 12A sign-in error made consistently generic with a real self-signup recovery route. Prototype v3 (page 11, 18 hotspots): signup→upload→Preparing→briefs→chat→table citation→Q3 evidence→back, conflict cites→Inspect both, Update→Preparing.
 - **Unit 01 (2026-12-12)**: `packages/shared` Zod contracts (`DocumentVersionStatus`, `IngestStage`, `AnswerStatus`, `ExtractionSource`, `SourceLocation` w/ union-level range refine, `CitationSnapshot`, `ApiErrorEnvelope`, `ChatTurnScope`) + schema unit tests. `apps/api` Drizzle schema + tracked migration (`vector` extension first, Better Auth `user`/`session`/`account`/`verification`, domain tables, composite ownership FKs, `active_version_id` `ON DELETE NO ACTION`, HNSW/GIN/B-tree indexes, `active_document_chunks` view + `pgView`). Better Auth Express mount (`/api/auth/*splat` before JSON), credentialed CORS to `NEXT_PUBLIC_APP_URL`, `session.cookieCache` disabled, `requireAuth`, `ApiErrorEnvelope` errors, test-only `/api/test/documents/:id` (injected in tests only; `server.ts` does not mount it), `repos/documents` with `userId`-first `findDocumentForUser`. Vitest integration tests use disposable `rag_why_test_*` databases derived from `PG_ADMIN_URL` (never `rag_why`). Verified `pnpm typecheck`, `pnpm build`, `pnpm test` ×5 (all exit 0, no unhandled teardown errors), `db:migrate` via root `.env` when `DATABASE_URL` is unset, double `db:migrate` on a fresh disposable DB (10 tables + `vector`, FKs/indexes/view), and `drizzle-kit generate` with no schema drift (`0000_snapshot.json` baselined). Replaced fragile `drizzle:ExtraConfigBuilder` symbol hack with public `ForeignKeyBuilder` deferred thunk for `document_versions_document_user_fk`; explicit `onUpdate: "no action"` avoids spurious drizzle-kit migration output.
 
+- **Unit 05 (2026-12-12)**: Added email auth screens, protected workspace routing, and a Light/Dark preference cookie. The web worktree passed typecheck, build, and 62 tests. Browser checks against the Unit 01 API and disposable PostgreSQL verified protected deep links, signup, reload persistence, matching invalid-credential errors, sign-in, signed-in redirects, and sign-out. Layout checks covered 320 CSS pixels with enlarged text.
+
 ## In Progress
 
-- None.
+- Unit 02 replacement-only vault implementation.
 
 ## Next Up
 
-- **Unit 02**: Document Vault, Versioning, `Make active` Rollback & Hard Delete API (`02-document-vault-api.md`).
+- **Unit 02**: Document Vault, Replacement & Hard Delete API (`02-document-vault-api.md`).
 
 ## Open Questions
 
@@ -49,6 +51,8 @@ Update this file after every meaningful implementation change.
 - **Unit 01 additions**: `active_document_chunks` view filters `documents.active_version_id` + `document_versions.status = 'ready'`. `documents.active_version_id` composite FK uses `ON DELETE NO ACTION` so active versions cannot be deleted until deactivated. Better Auth `session.cookieCache.enabled = false` for immediate sign-out. `BETTER_AUTH_*` + `NEXT_PUBLIC_APP_URL` env validation with dev-only localhost defaults.
 
 ## Caught AI Mistakes
+
+- **Unit 05 theme toggle:** The browser initially set an explicit light-theme attribute while the server removed it. Both paths now omit the attribute for Light and set it for Dark.
 
 - **Initial Draft Mistake #1 (Caught during pre-code review)**: Initial architecture draft proposed storing 25 MB PDFs in Postgres `bytea` AND proxying `/api/*` multipart uploads through Vercel Next.js rewrites using `multer.memoryStorage()`. Caught two production defects: (a) Vercel serverless functions reject request bodies `>4.5 MB` (`413 FUNCTION_PAYLOAD_TOO_LARGE`) unless configured/bypassed, and (b) `memoryStorage()` + `bytea` buffers entire PDFs in Node RAM. Replaced with streaming `busboy` -> `BlobStore` (`AzureBlobStore` / `LocalDiskBlobStore`) + `blob_deletion_jobs` outbox.
 - **Penpot Plugin API gotchas (caught while building `design/penpot/`)**: (1) `createBoard()` auto-adds to the *current* page — a newly created page must be `openPage()`d and awaited ~500ms before appending anywhere, else `Cannot modify a page that is not currently active` and orphan boards land on the wrong page (cleanup script in `design/penpot/cleanup.js`). (2) Shape names derived from text content can fail validation (`Code: :name`) — notably names **ending in `/`** after slicing; `safeName()` in `design/penpot/lib.js` sanitizes + trims trailing `/`. (3) Token-set names containing `/` are rejected by this build — set is named simply `rag-why`. (4) Remote Penpot MCP (`design.penpot.app/mcp/stream`) returns `401` without OAuth/`userToken`; the local `npx @penpot/mcp@latest` path (plugin `http://localhost:4400/manifest.json`, MCP `:4401`) works with no secret.
