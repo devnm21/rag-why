@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
-import { SignOutButton } from "../../components/auth/SignOutButton";
 import { SessionFailurePanel } from "../../components/ui/SessionFailurePanel";
 import { ThemeToggle } from "../../components/ui/ThemeToggle";
+import { WorkspaceShell } from "../../components/workspace/WorkspaceShell";
 import { decideRoute } from "../../lib/auth/routing";
 import { getSessionProbe } from "../../lib/auth/session";
 import { getServerTheme } from "../../lib/theme-server";
@@ -30,25 +30,10 @@ export default async function WorkspacePage() {
   }
 
   return (
-    <main className="workspace-layout">
-      <div className="workspace-shell">
-        <div className="workspace-toolbar">
-          <ThemeToggle initialTheme={theme} />
-        </div>
-        <section className="workspace-card" aria-labelledby="workspace-title">
-          <h1 id="workspace-title" className="text-2xl font-semibold">
-            Document workspace
-          </h1>
-          {session.status === "authenticated" && session.email ? (
-            <p className="mt-4 text-[15px] text-[var(--text-primary)]">
-              {session.email}
-            </p>
-          ) : null}
-          <div className="mt-6">
-            <SignOutButton />
-          </div>
-        </section>
-      </div>
-    </main>
+    <WorkspaceShell
+      email={session.status === "authenticated" ? session.email : null}
+      initialTheme={theme}
+      documents={[]}
+    />
   );
 }

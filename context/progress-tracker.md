@@ -5,10 +5,11 @@ Update this file after every meaningful implementation change.
 ## Current Phase
 
 - **Units 01 and 05 complete** — Database, shared contracts, Better Auth API, and web auth/theme.
+- **Unit 06 shell slice landed** — Protected workspace, vault navigation, overlays, and empty orientation. The unit is not complete: upload, server briefs, update/delete, and chat are still unbuilt.
 
 ## Current Goal
 
-- **Unit 02**: Document Vault, Replacement & Hard Delete API (`02-document-vault-api.md`).
+- **Unit 02**: Document Vault, Replacement & Hard Delete API (`02-document-vault-api.md`). The Unit 06 shell can be wired only after that contract, and Unit 03 briefs, are verified.
 
 ## Completed
 
@@ -25,6 +26,7 @@ Update this file after every meaningful implementation change.
 ## In Progress
 
 - Unit 02 replacement-only vault implementation.
+- Unit 06 follow-up once Units 02 and 03 expose real documents and ready briefs. Spec: `context/specs/06-ui-vault-and-orientation.md`.
 
 ## Next Up
 
@@ -52,6 +54,9 @@ Update this file after every meaningful implementation change.
 
 ## Caught AI Mistakes
 
+- **Unit 06 shell — focus returned to an unmounted vault control:** Opening Inspect brief from the tablet/mobile vault sheet replaced that sheet, so the button that opened the brief was already gone when the dialog closed. Focus now returns to the Documents control, which stays mounted. Desktop still returns to the Inspect brief button in the inline vault.
+- **Unit 06 shell — 200% text covered the heading:** A pinned heading plus the composer was taller than a 320×700 viewport, and a sticky composer then painted over the title. The center column scrolls vertically instead. When the column is shorter than the viewport, `margin-top: auto` keeps the composer at the bottom. Measured: no horizontal page scroll, and after scrolling, Choose documents sits fully inside the 320px viewport at 200% text.
+- **Unit 06 shell — search hid vault rows and left every brief card up:** The name filter now applies to ready brief cards as well. It still does not add or remove scope selection.
 - **Unit 05 theme toggle:** The browser initially set an explicit light-theme attribute while the server removed it. Both paths now omit the attribute for Light and set it for Dark.
 
 - **Initial Draft Mistake #1 (Caught during pre-code review)**: Initial architecture draft proposed storing 25 MB PDFs in Postgres `bytea` AND proxying `/api/*` multipart uploads through Vercel Next.js rewrites using `multer.memoryStorage()`. Caught two production defects: (a) Vercel serverless functions reject request bodies `>4.5 MB` (`413 FUNCTION_PAYLOAD_TOO_LARGE`) unless configured/bypassed, and (b) `memoryStorage()` + `bytea` buffers entire PDFs in Node RAM. Replaced with streaming `busboy` -> `BlobStore` (`AzureBlobStore` / `LocalDiskBlobStore`) + `blob_deletion_jobs` outbox.
@@ -67,7 +72,8 @@ Update this file after every meaningful implementation change.
 
 ## Session Notes
 
-- **Unit 01 web handoff contract (verified against Better Auth 1.7.30)**: auth base path `/api/auth/*splat`; endpoints exercised are `POST /api/auth/sign-up/email` (`{ email, password, name }`), `POST /api/auth/sign-in/email` (`{ email, password }`), `GET /api/auth/get-session` (returns `{ session, user }` or null), and `POST /api/auth/sign-out`. Sessions are `httpOnly` cookies (`better-auth.session_token`), `session.cookieCache` is disabled so sign-out is immediate, and the default password minimum is 8 characters (Better Auth default; no custom policy configured). Requests from the web app are same-origin through the Next `/api/:path*` rewrite, and auth calls must carry the public web `Origin` (`NEXT_PUBLIC_APP_URL`).
+- **Unit 06 shell slice (2026-12-12)**: `WorkspaceShell` renders only when the session probe is authenticated and receives `documents={[]}`. Anonymous `/workspace` still redirects to `/sign-in`. Session failure still shows `ThemeToggle` and `SessionFailurePanel`. OpenCode `opencode/muse-ember-1.1-free` (`variant: high`, request `ragwhy-u06-shell-ui-r1`) wrote the first UI pass in this worktree; review then fixed focus restore, brief-card search, and 200% overflow. Verified `pnpm --filter @rag/web typecheck`, `test` (76), and `build`. Browser: disposable database `rag_why_u06_shell` on local Postgres, API on `127.0.0.1:4017`, web on `127.0.0.1:3017`. Signed-in checks covered desktop 1280 (vault 280px, light and dark), tablet 900 (72px rail and vault drawer), and 320px with no horizontal page scroll. At 320×700 and 200% root font size, the heading is visible first and scrolling brings Choose documents fully into view. Dialog check: focus landed on Done, Tab stayed inside, Escape restored Choose documents, and the composer draft survived; New chat cleared it. Inspect brief and starter questions were not clicked in the browser because the live catalog is empty; the reducer tests cover them. Upload, update, delete, and chat were not exercised.
+- **Unit 01 web handoff contract** (verified against Better Auth 1.7.30)**: auth base path `/api/auth/*splat`; endpoints exercised are `POST /api/auth/sign-up/email` (`{ email, password, name }`), `POST /api/auth/sign-in/email` (`{ email, password }`), `GET /api/auth/get-session` (returns `{ session, user }` or null), and `POST /api/auth/sign-out`. Sessions are `httpOnly` cookies (`better-auth.session_token`), `session.cookieCache` is disabled so sign-out is immediate, and the default password minimum is 8 characters (Better Auth default; no custom policy configured). Requests from the web app are same-origin through the Next `/api/:path*` rewrite, and auth calls must carry the public web `Origin` (`NEXT_PUBLIC_APP_URL`).
 - **Unit 01 retrieval handoff**: `active_document_chunks` exposes explicit chunk columns only for the active version with `status = 'ready'`; `document_chunks.embedding` is `vector(1536)` with `hnsw (embedding vector_cosine_ops)` and `content` is a generated `tsvector` with a GIN index, plus `(user_id, version_id)` B-tree for filtered recall.
 - Git author verified as `Devakumar NM <pydev21@gmail.com>`; GitHub CLI authenticated as `devnm21`.
 - Local Docker CLI (`27.3.1`), Node (`v22.14.0`), and `pnpm` (`9.15.4`) are installed; Docker Desktop daemon needs to be started (`open -a Docker`) before running DB migrations and integration tests in Unit 01.
