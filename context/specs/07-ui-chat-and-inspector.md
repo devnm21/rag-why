@@ -124,6 +124,7 @@ A drawn box is the text item's own transform rectangle, and only when every non-
 - On `onExactSourceMissing`, the parent revalidates conversation detail uncached. The presenter's unavailable latch stays for that version.
 - Desktop ≥1280px: one non-modal right pane, class `inspector-panel--pane`, 440–520px, no second overlay. Below that, one `OverlayDialog` drawer, and below 768px a full sheet. Closing restores focus to the invoking citation and the captured center-column scroll position; the draft is preserved throughout.
 - The file request stays on the exact version URL above via the existing `PdfViewer`.
+- Request ownership follows the session epoch (`apps/web/src/lib/chat/sessionEpoch.ts`): `sendMessage` and `retryTurn` claim a single slot keyed by the captured epoch and release it in `finally` only when still the holder. Bumping the epoch (New chat / 401) does not clear the slot, so a fresh conversation can send while the stale request settles in the background (no transport abort; its state writes stay fenced by `isEpochCurrent`), and a stale `finally` cannot drop the new epoch's ownership. A second claim in the same epoch fails. A canonical conflict pair is still pending server authority and must not be inferred from the first two citations; no mock answers are shipped.
 
 ## Tests (wiring slice)
 
@@ -133,6 +134,7 @@ A drawn box is the text item's own transform rectangle, and only when every non-
 - `apps/web/src/components/chat/MessageMarkdown.test.ts` — server-rendered markdown: link-label markers are not pills, table-cell markers are, abstained has zero pills, deleted citations render tombstone data with no quote, interrupted/couldn't-check chrome, conflict without a pair offers no Inspect both.
 - `apps/web/src/lib/chat/conflict-focus.test.ts` — conflict-pair extraction limits, currency labels, inspector presentation breakpoints, close-focus target, scroll capture, delete tombstoning.
 - `workspace-model.test.ts` extended for the selection-disappearance review flag.
+- `apps/web/src/lib/chat/sessionEpoch.test.ts` — epoch guard plus deferred-promise ownership sequences for both send and retry: epoch 0 left unsettled, bump to epoch 1, fresh claim succeeds while epoch 0 is gated, settling epoch 0 first writes nothing and does not release epoch 1, a second epoch-1 claim fails while held, and the epoch-1 turn then completes. No timers.
 
 ## Acceptance
 
@@ -140,9 +142,13 @@ Presenter slice: accepted for helper tests and web typecheck/test/build on `t3/a
 
 Wiring slice: web typecheck, full test suite, and production build pass on `t3/unit07-chat-inspector-wire`. End-to-end chat acceptance is **not** claimed: at the parent commit `cb01189` the send/retry/cancel HTTP routes are not mounted (`packages/shared/src/conversations.ts` notes they are repository-only until the next slice), so the ask → cite journey could not be verified against a real messages endpoint. HTTP smoke against production `next start` (web `127.0.0.1:3027`, api `127.0.0.1:4027`, disposable database `rag_why_u07_smoke1`) verified sign-up/session through the web origin, conversation create/list/detail-by-url-id/delete, workspace rendering of upload/brief/New chat/scope/composer controls, and POST messages returning 404 `Route not found`. Visual browser checks (light/dark, tablet, 320px) were not performed: no browser was attached to the session. The absent messages route is recorded as a limit, not faked.
 
+## Follow-up on this branch (epoch ownership)
+
+Branch `t3/unit07-epoch-ownership` in worktree `t3-8092c181`, base `da9f2e5b8363ca7970a248a7aa321269380a072d`. Setup cherry-picks (originals `7a8279df4d80d278c2b5525774a4e881351a56ab`, `dd54c41b0c748e7885fcce49e9f50c91420fb2ae`) landed as `38b80948ef7862088d3f041f48599e7b4d526c1c` and `c7505169ec7c8e3d051841df8b043d0fd61b2183` (only `context/progress-tracker.md` conflicted; both histories kept). The follow-up fix then replaces the shared `inFlightRef` boolean with epoch-keyed claim/release in `sessionEpoch.ts` + `useConversationChat.ts`, removes the blank line at EOF in `MessageInline.tsx`, and splits the preflight helpers out of `workspace-model.ts` (520 → 471 lines; new `workspace-preflight.ts`, 60 lines; re-exported, no behavior change). Verified on this branch: `pnpm --filter @rag/web exec vitest run src/lib/chat/sessionEpoch.test.ts` exit 0 (6 tests); `pnpm --filter @rag/web test` exit 0 (186 tests, after `pnpm --filter @rag/shared build` exit 0 on the fresh worktree); `pnpm --filter @rag/web typecheck` exit 0; `pnpm --filter @rag/web build` exit 0; `pnpm typecheck` exit 0; `pnpm test` exit 0 (shared 16, web 186, api 148); `git diff --check` exit 0. Browser (T3 preview, disposable DB `rag_why_u07_epoch`, web `:3029`, api `:4029`): signed-out `GET /workspace` → 307 `/sign-in`; signed-in scope dialog focus/Tab trap/Escape/focus-return/draft-retention exercised via preview evaluate/click/press at the measured 1280px viewport. `preview_snapshot` timed out (15000ms, twice) and `preview_resize` (900px freeform and ipad-mini preset) left `innerWidth` at 1280, so 900px and 320px-at-200% measurements were not taken; inspector Back was not browser-exercised because no citation exists without the Unit 04 send route. No live send is claimed.
+
 ## Limits
 
-- POST `/api/conversations/:id/messages` and `/retry` may 404/501 until the runtime slice lands; the UI then shows a truthful failure and keeps draft/scope.
+- POST `/api/conversations/:id/messages` and `/retry` may 404/501 until the runtime slice lands; the UI then shows a truthful failure and keeps draft/scope. The Unit 04 send route is still absent, so main does not mount this chat and this branch does not prove a live send.
 - Cancel/Stop is not offered: cancel endpoint semantics are unverified.
 - Conflict `Inspect both` cannot appear until the shared detail contract supplies the canonical pair.
 - Full upload → ready brief → ask → cite → inspect journey depends on the Unit 04 send runtime and the ingest worker.

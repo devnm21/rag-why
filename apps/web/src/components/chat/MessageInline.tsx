@@ -245,4 +245,3 @@ export function InlineText({
   const counter: KeyCounter = { value: 0 };
   return <>{renderInline(text, 0, byStart, citations, onCitationClick, counter, true)}</>;
 }
-

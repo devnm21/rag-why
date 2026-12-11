@@ -10,7 +10,14 @@ import {
 } from "../api/conversations";
 import { decideReconcile } from "./reconcile";
 import { runAcceptedTurnStream } from "./sendTurn";
-import { isEpochCurrent, nextEpoch } from "./sessionEpoch";
+import {
+  claimEpochRequest,
+  createEpochRequestOwnership,
+  isEpochCurrent,
+  nextEpoch,
+  releaseEpochRequest,
+  type EpochRequestOwnership,
+} from "./sessionEpoch";
 import type { ProgressStage } from "./sse";
 import {
   isConversationId,
@@ -48,7 +55,7 @@ export function useConversationChat(options?: UseConversationChatOptions) {
   const conversationIdRef = useRef<string | null>(null);
   const epochRef = useRef(0);
   const turnsRef = useRef<readonly ChatTurnView[]>([]);
-  const inFlightRef = useRef(false);
+  const requestOwnershipRef = useRef<EpochRequestOwnership>(createEpochRequestOwnership());
   /** Explicit ready scope sent this session, keyed by clientTurnKey. Never persisted. */
   const scopeByTurnKeyRef = useRef(new Map<string, readonly string[]>());
   const deletedDocumentIdsRef = useRef(new Set<string>());
@@ -266,20 +273,19 @@ export function useConversationChat(options?: UseConversationChatOptions) {
       question: string;
       scopeDocumentIds: readonly string[];
     }): Promise<SendOutcome> => {
-      if (inFlightRef.current) {
-        return "failed";
-      }
       const question = input.question.trim();
       if (question === "" || input.scopeDocumentIds.length === 0) {
         return "failed";
       }
       const epoch = epochRef.current;
-      inFlightRef.current = true;
-      setSendError(null);
-      const clientTurnKey = crypto.randomUUID();
-      const scope = [...input.scopeDocumentIds];
+      if (!claimEpochRequest(requestOwnershipRef.current, epoch)) {
+        return "failed";
+      }
       let createdConversation = false;
       try {
+        setSendError(null);
+        const clientTurnKey = crypto.randomUUID();
+        const scope = [...input.scopeDocumentIds];
         if (conversationIdRef.current === null) {
           const created = await createConversation();
           if (!isCurrent(epoch)) return "failed";
@@ -341,7 +347,7 @@ export function useConversationChat(options?: UseConversationChatOptions) {
         }
         return "failed";
       } finally {
-        inFlightRef.current = false;
+        releaseEpochRequest(requestOwnershipRef.current, epoch);
       }
     },
     [handleUnauthorized, isCurrent, patchTurn],
@@ -352,24 +358,23 @@ export function useConversationChat(options?: UseConversationChatOptions) {
       clientTurnKey: string;
       scopeDocumentIds: readonly string[];
     }): Promise<RetryOutcome> => {
-      if (inFlightRef.current) {
+      const epoch = epochRef.current;
+      if (!claimEpochRequest(requestOwnershipRef.current, epoch)) {
         return "failed";
       }
-      const id = conversationIdRef.current;
-      if (id === null || input.scopeDocumentIds.length === 0) {
-        return "needs-selection";
-      }
-      const epoch = epochRef.current;
-      inFlightRef.current = true;
-      setSendError(null);
-      const scope = [...input.scopeDocumentIds];
-      // Replacement occupies the same assistant slot; no new user bubble.
-      patchTurn(input.clientTurnKey, {
-        phase: "sending",
-        stage: null,
-        answer: null,
-      });
       try {
+        const id = conversationIdRef.current;
+        if (id === null || input.scopeDocumentIds.length === 0) {
+          return "needs-selection";
+        }
+        setSendError(null);
+        const scope = [...input.scopeDocumentIds];
+        // Replacement occupies the same assistant slot; no new user bubble.
+        patchTurn(input.clientTurnKey, {
+          phase: "sending",
+          stage: null,
+          answer: null,
+        });
         let response: Response;
         try {
           response = await postRetry(id, {
@@ -388,7 +393,7 @@ export function useConversationChat(options?: UseConversationChatOptions) {
         scopeByTurnKeyRef.current.set(input.clientTurnKey, scope);
         return await runStreamForTurn(input.clientTurnKey, response, epoch);
       } finally {
-        inFlightRef.current = false;
+        releaseEpochRequest(requestOwnershipRef.current, epoch);
       }
     },
     [handleUnauthorized, isCurrent, patchTurn],
