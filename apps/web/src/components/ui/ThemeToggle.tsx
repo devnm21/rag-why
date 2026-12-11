@@ -16,7 +16,11 @@ export function ThemeToggle({ initialTheme }: ThemeToggleProps) {
 
   function toggleTheme() {
     setTheme(next);
-    document.documentElement.dataset.theme = next;
+    if (next === "dark") {
+      document.documentElement.setAttribute("data-theme", "dark");
+    } else {
+      document.documentElement.removeAttribute("data-theme");
+    }
     const secure = window.location.protocol === "https:";
     document.cookie = buildThemeCookie(next, secure);
   }

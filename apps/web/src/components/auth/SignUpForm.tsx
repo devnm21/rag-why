@@ -64,7 +64,7 @@ export function SignUpForm() {
   }
 
   const passwordDescribedBy = errorState?.password
-    ? "sign-up-password-hint sign-up-password-error"
+    ? "form-error-summary sign-up-password-hint sign-up-password-error"
     : "sign-up-password-hint";
 
   return (

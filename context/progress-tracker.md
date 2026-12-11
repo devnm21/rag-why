@@ -4,11 +4,11 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-- Unit 05 (web theme and auth) app code is implemented on this checkout (`t3/web-theme-email-auth`). Unit 01's Better Auth API is being built in parallel and is not integrated here; live auth checks are deferred until a real Unit 01 server is available.
+- Unit 05 (web theme and auth) is implemented on `t3/web-theme-auth` (`/Users/devakumarnm/.t3/worktrees/rag-why/t3-371f38ad`). Unit 01's Better Auth API is not in this checkout. Live signup, sign-in, persistence, and sign-out were not run.
 
 ## Current Goal
 
-- Merge Unit 05, then repeat live signup, invalid credentials, session persistence, and sign-out against a real Unit 01 API. Those checks were not run in this checkout and are not claimed.
+- Repeat live signup, invalid credentials, session persistence, sign-out, and protected navigation against a real Unit 01 API. Those checks were not run here.
 
 ## Completed
 
@@ -21,16 +21,18 @@ Update this file after every meaningful implementation change.
 
 ## In Progress
 
-- **Unit 05** (implemented in this checkout): Light/Dark theme (cookie `rag_theme`, server-rendered `data-theme`, blocking first-paint script, toggle on auth and workspace), `--border-input` tokens (`#82807A` light / `#8B8776` dark) with `color-scheme`, server session probe (`GET /api/auth/get-session`, raw `Cookie` forwarded, `no-store`, 5s timeout, token never returned), fixed routing decisions for `/`, `/sign-in`, `/sign-up`, `/workspace`, and accessible sign-in/create-account/sign-out forms calling the real `better-auth/react` client (`better-auth` pinned exactly `1.7.30`; `vitest` `^3.0.7` devDependency, node environment). Verification commands actually run in this checkout:
-  - `pnpm --filter @rag/web typecheck` — exit 0, no errors.
-  - `pnpm --filter @rag/web test` — exit 0, 6 test files passed, 62 tests passed.
-  - `pnpm --filter @rag/web build` — exit 0; `/`, `/sign-in`, `/sign-up`, `/workspace` all dynamic.
-  - Production smoke on port 3100 (server stopped afterwards): `curl -b "rag_theme=dark" /sign-in` showed `data-theme="dark"`, the light-switch label, and the session-failure panel (API down); `curl /workspace` and `curl /` each returned HTTP 200 with no redirect and the failure panel. An in-app browser screenshot was attempted but no browser was attached to this session, so no visual/browser check is claimed.
-  - Live signup, invalid-credentials handling, session persistence across reload, sign-out, and protected navigation against a real API were **not** run and remain deferred.
+- **Unit 05** code is in this checkout and re-verified here after review. `better-auth` is pinned exactly `1.7.30`. `vitest` `^3.0.7` resolved to `3.2.7` during the test run. Commands run in `/Users/devakumarnm/.t3/worktrees/rag-why/t3-371f38ad` after the review fixes:
+  - `pnpm --filter @rag/web typecheck` — exit 0.
+  - `pnpm --filter @rag/web test` — exit 0. Vitest v3.2.7: 6 files passed, 62 tests passed.
+  - `pnpm --filter @rag/web build` — exit 0. Next.js 15.5.29. Routes `/`, `/sign-in`, `/sign-up`, `/workspace` are all dynamic (`ƒ`).
+- With no API on port 4000, `next start` on port 3215: `GET /`, `/sign-in`, `/sign-up`, and `/workspace` each returned HTTP 200 with the session-failure panel and no redirect. `Cookie: rag_theme=dark` rendered `data-theme="dark"`.
+- T3 preview on that server, viewport 1280×900: grid columns `563.195px 716.797px`, editorial and form padding `64px`, card padding `40px`, card max-width `560px`. Theme toggle set `rag_theme=dark` and `data-theme="dark"` (body background `rgb(21, 20, 18)`). Toggling back removed `data-theme` and set `rag_theme=light` (background `rgb(248, 247, 244)`). A full navigation to `/sign-up` kept the dark attribute from the cookie. The sign-in form was not shown, because the session probe correctly treated the down API as unavailable.
+- T3 preview's resize control did not change `window.innerWidth` (it stayed 1280). A local headless Chrome device-metrics check then measured `/sign-in`: at 320×800 CSS px, `scrollWidth === 320` (no horizontal overflow), one grid column, heading/toggle/card right edges at 304. The same at `html` font-size `32px` (200% text). At 1280×900, no overflow and the 44/56 split above.
+- Live signup, invalid credentials, reload persistence, sign-out, and signed-in navigation were not run. No committed Unit 01 server was available without colliding with this check.
 
 ## Next Up
 
-- Merge Unit 05, verify the auth layout/theme toggle in a browser, then repeat live signup, invalid credentials, session persistence, sign-out, and protected navigation once a real Unit 01 API is merged.
+- Repeat live signup, invalid credentials, session persistence, sign-out, and protected navigation once a real Unit 01 API is available. Layout and theme were checked with the API down.
 - **Unit 01**: Shared Contracts, `pgvector` Schema & `Better Auth` Foundation (`01-db-and-better-auth.md`) — parallel, not in this checkout.
 - **Unit 02**: Document Vault, Versioning, `Make active` Rollback & Hard Delete API (`02-document-vault-api.md`).
 
@@ -57,6 +59,7 @@ Update this file after every meaningful implementation change.
 
 - **Initial Draft Mistake #1 (Caught during pre-code review)**: Initial architecture draft proposed storing 25 MB PDFs in Postgres `bytea` AND proxying `/api/*` multipart uploads through Vercel Next.js rewrites using `multer.memoryStorage()`. Caught two production defects: (a) Vercel serverless functions reject request bodies `>4.5 MB` (`413 FUNCTION_PAYLOAD_TOO_LARGE`) unless configured/bypassed, and (b) `memoryStorage()` + `bytea` buffers entire PDFs in Node RAM. Replaced with streaming `busboy` -> `BlobStore` (`AzureBlobStore` / `LocalDiskBlobStore`) + `blob_deletion_jobs` outbox.
 - *(Log implementation-time AI bugs caught by `vitest` / `pnpm eval` here during Units 01–08.)*
+- **Unit 05 theme toggle (caught in review, before the browser check):** the first implementation set `document.documentElement.dataset.theme = "light"`, while the server render and the first-paint script remove `data-theme` for light. Dark styles still key off `[data-theme="dark"]`, so the screen looked light, but the attribute no longer matched the cookie path. The toggle now sets the attribute only for `dark` and removes it for `light`. Confirmed in the T3 preview: after switching back, `data-theme` was `null` and the canvas was `rgb(248, 247, 244)`.
 - **Penpot Plugin API gotchas (caught while building `design/penpot/`)**: (1) `createBoard()` auto-adds to the *current* page — a newly created page must be `openPage()`d and awaited ~500ms before appending anywhere, else `Cannot modify a page that is not currently active` and orphan boards land on the wrong page (cleanup script in `design/penpot/cleanup.js`). (2) Shape names derived from text content can fail validation (`Code: :name`) — notably names **ending in `/`** after slicing; `safeName()` in `design/penpot/lib.js` sanitizes + trims trailing `/`. (3) Token-set names containing `/` are rejected by this build — set is named simply `rag-why`. (4) Remote Penpot MCP (`design.penpot.app/mcp/stream`) returns `401` without OAuth/`userToken`; the local `npx @penpot/mcp@latest` path (plugin `http://localhost:4400/manifest.json`, MCP `:4401`) works with no secret.
 
 ## Session Notes

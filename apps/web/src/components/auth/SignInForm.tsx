@@ -112,7 +112,9 @@ export function SignInForm() {
             onChange={(event) => setPassword(event.target.value)}
             aria-invalid={errorState?.password ? true : undefined}
             aria-describedby={
-              errorState?.password ? "sign-in-password-error" : undefined
+              errorState?.password
+                ? "form-error-summary sign-in-password-error"
+                : undefined
             }
           />
           {errorState?.password ? (

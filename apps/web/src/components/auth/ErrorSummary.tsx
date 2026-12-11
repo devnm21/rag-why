@@ -11,6 +11,7 @@ export function ErrorSummary({ errorState, summaryRef }: ErrorSummaryProps) {
   return (
     <div
       ref={summaryRef}
+      id="form-error-summary"
       tabIndex={-1}
       role="alert"
       className="error-summary"
