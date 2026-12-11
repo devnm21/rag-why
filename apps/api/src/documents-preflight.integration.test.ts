@@ -107,20 +107,29 @@ describe("document preflight", () => {
     expect(notMultipart.body.error.code).toBe("INVALID_MULTIPART");
   });
 
-  it("returns 413 for oversize uploads without DB rows", async () => {
+  it("accepts the inclusive size limit and rejects the next byte without storing a document", async () => {
     const small = await createIntegrationTestContext({
       envOverrides: { MAX_UPLOAD_MB: 1 },
     });
-    const agent = await authedAgent(small);
-    const big = Buffer.alloc(1.1 * 1024 * 1024, 1);
-    big.write("%PDF-", 0, "ascii");
-    const res = await agent
-      .post("/api/documents/check-upload")
-      .set("Origin", TEST_ORIGIN)
-      .attach("file", big, "big.pdf");
-    expect(res.status).toBe(413);
-    expect((await small.db.select({ value: count() }).from(documents))[0]?.value).toBe(0);
-    await small.dispose();
+    try {
+      const agent = await authedAgent(small);
+      const limit = 1024 * 1024;
+      const preflight = (bytes: number) => agent
+        .post("/api/documents/check-upload")
+        .set("Origin", TEST_ORIGIN)
+        .attach("file", Buffer.alloc(bytes, "a"), "sample.txt");
+
+      const exact = await preflight(limit);
+      expect(exact.status).toBe(200);
+      expect(exact.body.file.sizeBytes).toBe(limit);
+
+      const oversized = await preflight(limit + 1);
+      expect(oversized.status).toBe(413);
+      expect(oversized.body.error.code).toBe("FILE_TOO_LARGE");
+      expect((await small.db.select({ value: count() }).from(documents))[0]?.value).toBe(0);
+    } finally {
+      await small.dispose();
+    }
   });
 
   it("rejects invalid UTF-8 text", async () => {

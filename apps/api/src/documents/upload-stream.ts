@@ -63,7 +63,8 @@ export async function streamMultipartFile(
 
     const busboy = Busboy({
       headers: req.headers,
-      limits: { files: 1, fields: 0, fileSize: maxBytes },
+      // Busboy emits limit at equality. The extra byte detects an oversized file.
+      limits: { files: 1, fields: 0, fileSize: maxBytes + 1 },
     });
 
     let sawFile = false;
@@ -90,7 +91,7 @@ export async function streamMultipartFile(
       writeStream.on("error", (err) => fail(err));
 
       const pumpChunk = (chunk: Buffer) => {
-        if (aborted || !writeStream) {
+        if (aborted || !writeStream || sizeBytes + chunk.length > maxBytes) {
           return;
         }
         sizeBytes += chunk.length;

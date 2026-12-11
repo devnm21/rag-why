@@ -204,4 +204,4 @@ Update `context/project-overview.md`, `context/architecture.md`, `context/code-s
 
 ## Public web transport
 
-The Next.js app forwards document uploads as streams to the internal API. The file path keeps a rewrite so `HEAD` and byte-range responses preserve their length headers. The production web path accepted a 26,210,304-byte file, returned the exact requested 64-byte range with `206`, rejected an oversized upload with `413`, and returned `404` for the original file after deletion.
+The Next.js app forwards document uploads as streams to the internal API. The file path keeps a rewrite so `HEAD` and byte-range responses preserve their length headers. The production web path accepted a file at the inclusive 26,214,400-byte limit, returned the exact requested 64-byte range with `206`, rejected a file one byte over the limit with `413`, and returned `404` for the original file after deletion.

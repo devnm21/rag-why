@@ -64,6 +64,8 @@ Update this file after every meaningful implementation change.
 
 ## Caught AI Mistakes
 
+- **Unit 02 inclusive upload cap**: Busboy's limit event fired at equality, so preflight rejected a file at the documented size cap. A one-byte parser sentinel now distinguishes the exact cap from oversized data. The public production path accepted 26,214,400 bytes and returned 413 for 26,214,401 bytes.
+
 - **Unit 07 quote highlight**: The first PDF preview estimated rectangles from character counts. It now uses the text item's own geometry only when the unique quote match covers the whole item.
 
 - **Unit 06 replacement progress**: An upload row showed Ready whenever its document's active version was ready. Tracking the accepted version ID makes a pending or failed v2 show its own state while v1 stays askable. Retried rows continue polling their accepted version.
