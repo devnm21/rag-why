@@ -59,7 +59,7 @@ Update this file after every meaningful implementation change.
 - **Integrated local verification (`16223ec`)**: Frozen install, `pnpm typecheck`, `pnpm test` (381 tests), `pnpm build`, and `pnpm eval` passed. Through the compiled Next.js public origin, disposable PostgreSQL and Azurite, compiled ingest/purge workers and a deterministic model endpoint verified upload to ready, SSE progress before a committed answer, duplicate send, unsupported abstention, and same-slot retry. v1 stayed current while v2 prepared, and the exact v1 file still served its original bytes after activation. Deletion kept saved answer text, scrubbed its excerpt, immediately returned 404 for the file, and the purge worker removed both blobs. All five migrations replayed without adding records.
 
 ## In Progress
-- Browser acceptance for grounded chat and the Source Inspector is in progress on the compiled stack.
+- Browser checks on the compiled stack verified scoped chat, abstention, exact v1 preview after v2 activation, deletion with an open inspector, and layout at 1440px, 900px, and 320px with 200% text. Desktop Escape and inspector browser history are being completed.
 - **Unit 08** — Local Docker packaging and the Azure Bicep package are integrated. `bash deploy/azure/check.sh` passes build, lint, and policy checks. Live deployment is blocked by the subscription's East US 2 PostgreSQL Flexible Server provisioning restriction.
 
 ## Next Up
@@ -159,6 +159,7 @@ Update this file after every meaningful implementation change.
 - **Unit 02 Round 2 #2 — retry update not scoped to the owner**: `retryFailedVersion` updated by version id only. **Fix**: predicate now includes `userId` and `documentId`.
 - **Unit 02 Round 2 #3 — summaries and edge ranges unproven**: no success test for `GET /api/documents` / `GET /:id`, no suffix/open ranges, and the 404-no-blob-read claim was untested. **Fix**: added those assertions (list/detail queued→ready + brief, forbidden-key checks, `bytes=-5`, `bytes=5-`, counting `openRange` spy).
 - **Unit 07 same-version conflict pair:** **Symptom:** Inspect both could not open the second citation's own page when both citations came from the same document version; the second card never became the selected source and the React keys collided. **Root cause:** the inspector used `versionId` as both the card key and the pair-choice identity, so `sources.find(versionId)` always returned the first card and the viewer keyed only by `versionId` never remounted for the other location. **Fix:** pair selection now uses the citation `marker` (`selectedMarker` / `onSelectSource(marker)`), card keys are markers and the preview key includes the marker so the viewer remounts on the newly cited page and quote, while the file URL and missing-version identity stay version-based.
+- **PostgreSQL reconnect:** A database disconnect during browser verification caused an unhandled error event from an idle connection and stopped the API. Application pools now log the idle error so node-postgres can discard the failed client and reconnect on the next query. A smoke test terminated an idle connection in a disposable database and confirmed the next query used a new PostgreSQL backend.
 
 ## Session Notes
 

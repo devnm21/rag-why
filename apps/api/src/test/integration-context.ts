@@ -70,8 +70,7 @@ export async function createIntegrationTestContext(
   const databaseUrl = databaseUrlWithName(ADMIN_DATABASE_URL, dbName);
   await runMigrations(databaseUrl);
 
-  const pool = createPool(databaseUrl);
-  pool.on("error", (error) => {
+  const pool = createPool(databaseUrl, (error) => {
     if (disposing) {
       return;
     }

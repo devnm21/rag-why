@@ -6,8 +6,15 @@ import { schema } from "./domain-schema.js";
 export type Db = ReturnType<typeof createDb>;
 export type DbOrTx = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
 
-export function createPool(databaseUrl: string): pg.Pool {
-  return new pg.Pool({ connectionString: databaseUrl });
+export function createPool(
+  databaseUrl: string,
+  onIdleError: (error: Error) => void = (error) => {
+    console.error("[postgres] Idle connection lost:", error.message);
+  },
+): pg.Pool {
+  const pool = new pg.Pool({ connectionString: databaseUrl });
+  pool.on("error", onIdleError);
+  return pool;
 }
 
 export function createDb(pool: pg.Pool) {
