@@ -1,4 +1,5 @@
 import { ExtractionFailedError } from "../errors.js";
+import type { PreparedUnit } from "../types.js";
 
 const UNKNOWN_CELL = "unknown";
 const UNKNOWN_TOKENS = new Set(["?", "[unreadable]", "[unknown]", "unknown"]);
@@ -12,6 +13,7 @@ export type ParsedTable = {
   headerBlock: string | null;
   /** Header + separator from inherited cells only; retrievalText, not sourceExcerpt. */
   inheritedRetrievalHeaderBlock: string | null;
+  bodyRowLines: readonly string[];
 };
 
 function normalizeCell(raw: string): string {
@@ -123,5 +125,39 @@ export function parseVisionMarkdownTable(
     sourceExcerpt,
     headerBlock,
     inheritedRetrievalHeaderBlock,
+    bodyRowLines: bodyLines,
   };
+}
+
+export function parsedTableToRowUnits(parsed: ParsedTable, pageNumber: number): PreparedUnit[] {
+  const location = { kind: "pdf" as const, pageStart: pageNumber, pageEnd: pageNumber };
+  const units: PreparedUnit[] = [];
+  const continuationPrefix =
+    parsed.headerBlock ?? parsed.inheritedRetrievalHeaderBlock ?? undefined;
+
+  if (parsed.headerBlock) {
+    units.push({
+      sourceExcerpt: parsed.headerBlock,
+      extractionSource: "vision_extracted",
+      location,
+    });
+  }
+
+  let isFirstBodyRow = true;
+  for (const rowLine of parsed.bodyRowLines) {
+    units.push({
+      sourceExcerpt: rowLine,
+      extractionSource: "vision_extracted",
+      location,
+      retrievalOnlyPrefix:
+        isFirstBodyRow && parsed.inheritedRetrievalHeaderBlock
+          ? parsed.inheritedRetrievalHeaderBlock
+          : undefined,
+      continuationRetrievalOnlyPrefix: continuationPrefix,
+      omitHeaderOnSplit: true,
+    });
+    isFirstBodyRow = false;
+  }
+
+  return units;
 }

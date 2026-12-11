@@ -69,3 +69,81 @@ function positionsAlign(a: number[], b: number[]): boolean {
   }
   return matches >= 2;
 }
+
+export type TablePageSegments = {
+  leadingProse: string[];
+  trailingProse: string[];
+};
+
+/** Prose lines outside the native grid y-span; grid lines are omitted. */
+export function segmentsOutsideNativeTable(
+  lines: ReturnType<typeof clusterTextLines>,
+): TablePageSegments | null {
+  if (!detectNativeTableStructure(lines)) {
+    return null;
+  }
+
+  const multiCell: { index: number; positions: number[] }[] = [];
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index];
+    if (!line) {
+      continue;
+    }
+    if (line.items.length >= 2) {
+      multiCell.push({ index, positions: lineCellPositions(line) });
+    }
+  }
+
+  const gridLineIndices = new Set<number>();
+  for (let i = 0; i < multiCell.length; i++) {
+    const a = multiCell[i];
+    if (!a) {
+      continue;
+    }
+    for (let j = i + 1; j < multiCell.length; j++) {
+      const b = multiCell[j];
+      if (b && positionsAlign(a.positions, b.positions)) {
+        gridLineIndices.add(a.index);
+        gridLineIndices.add(b.index);
+      }
+    }
+  }
+
+  if (gridLineIndices.size === 0) {
+    return null;
+  }
+
+  let gridTopY = -Infinity;
+  let gridBottomY = Infinity;
+  for (const index of gridLineIndices) {
+    const line = lines[index];
+    if (!line) {
+      continue;
+    }
+    gridTopY = Math.max(gridTopY, line.y);
+    gridBottomY = Math.min(gridBottomY, line.y);
+  }
+
+  const leadingProse: string[] = [];
+  const trailingProse: string[] = [];
+  for (let index = 0; index < lines.length; index++) {
+    if (gridLineIndices.has(index)) {
+      continue;
+    }
+    const line = lines[index];
+    if (!line) {
+      continue;
+    }
+    const text = line.items.map((item) => item.text).join(" ");
+    if (text.trim().length === 0) {
+      continue;
+    }
+    if (line.y > gridTopY) {
+      leadingProse.push(text);
+    } else if (line.y < gridBottomY) {
+      trailingProse.push(text);
+    }
+  }
+
+  return { leadingProse, trailingProse };
+}

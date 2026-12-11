@@ -135,3 +135,22 @@ export function nativeTablePage(rows: string[][]): PdfPageSpec {
   }
   return { texts };
 }
+
+export function mixedNativeTablePage(
+  caption: string,
+  rows: string[][],
+  trailingProse: string,
+): PdfPageSpec {
+  const texts: PdfTextPlacement[] = [{ x: 72, y: 740, text: caption }];
+  let y = 700;
+  const xs = [72, 200, 340];
+  for (const row of rows) {
+    for (let c = 0; c < row.length; c++) {
+      const cell = row[c] ?? "";
+      texts.push({ x: xs[c] ?? 72 + c * 120, y, text: cell });
+    }
+    y -= 18;
+  }
+  texts.push({ x: 72, y: y - 18, text: trailingProse });
+  return { texts };
+}

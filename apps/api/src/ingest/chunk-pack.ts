@@ -14,6 +14,17 @@ function expandOversizedUnits(units: PreparedUnit[], maxTokens: number): Expande
       out.push(unit);
       continue;
     }
+    if (unit.omitHeaderOnSplit) {
+      for (const part of parts) {
+        out.push({
+          sourceExcerpt: part,
+          extractionSource: unit.extractionSource,
+          location: unit.location,
+          standaloneChunk: true,
+        });
+      }
+      continue;
+    }
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i] ?? "";
       out.push({
@@ -48,6 +59,14 @@ function separatorBetween(prev: ExpandedUnit, curr: ExpandedUnit): string {
   ) {
     return next.lineStart > previous.lineEnd ? "\n".repeat(next.lineStart - previous.lineEnd) : "";
   }
+  if (
+    previous.kind === "pdf" &&
+    next.kind === "pdf" &&
+    previous.pageStart === next.pageStart &&
+    previous.pageEnd === next.pageEnd
+  ) {
+    return "\n";
+  }
   return "";
 }
 
@@ -69,19 +88,44 @@ function joinSourceExcerpts(units: ExpandedUnit[]): string {
 }
 
 function derivedUnitPrefix(units: ExpandedUnit[]): string | undefined {
+  const first = units[0];
+  if (!first || first.retrievalOnlyPrefix === undefined) {
+    return undefined;
+  }
   const includesCsvHeader = units.some(
     (unit) => unit.location.kind === "csv" && unit.location.rowStart === 1,
   );
-  for (const unit of units) {
-    if (unit.retrievalOnlyPrefix === undefined) {
-      continue;
-    }
-    if (includesCsvHeader && unit.location.kind === "csv") {
-      continue;
-    }
-    return unit.retrievalOnlyPrefix;
+  if (includesCsvHeader && first.location.kind === "csv") {
+    return undefined;
   }
-  return undefined;
+  return first.retrievalOnlyPrefix;
+}
+
+function prepareUnitForNewChunk(unit: ExpandedUnit, isFirstChunk: boolean): ExpandedUnit {
+  if (isFirstChunk || unit.retrievalOnlyPrefix !== undefined) {
+    return unit;
+  }
+  if (unit.continuationRetrievalOnlyPrefix === undefined) {
+    return unit;
+  }
+  return { ...unit, retrievalOnlyPrefix: unit.continuationRetrievalOnlyPrefix };
+}
+
+function mustSeparateFromBatch(batch: ExpandedUnit[], unit: ExpandedUnit): boolean {
+  if (batch.length === 0) {
+    return false;
+  }
+  const first = batch[0];
+  if (!first) {
+    return false;
+  }
+  if (first.extractionSource !== unit.extractionSource) {
+    return true;
+  }
+  if (unit.standaloneChunk) {
+    return true;
+  }
+  return false;
 }
 
 function buildRetrievalText(
@@ -153,13 +197,28 @@ export function packPreparedUnits(
     batchTokens = 0;
   };
 
+  let isFirstChunk = true;
   for (const unit of expanded) {
+    if (unit.standaloneChunk) {
+      flush();
+      isFirstChunk = chunks.length === 0;
+      batch.push(prepareUnitForNewChunk(unit, isFirstChunk));
+      flush();
+      isFirstChunk = false;
+      continue;
+    }
     const unitTokens = estimateTokens(unit.sourceExcerpt);
+    if (mustSeparateFromBatch(batch, unit)) {
+      flush();
+      isFirstChunk = chunks.length === 0;
+    }
     if (batch.length > 0 && batchTokens + unitTokens > options.targetTokens) {
       flush();
+      isFirstChunk = chunks.length === 0;
     }
-    batch.push(unit);
+    batch.push(prepareUnitForNewChunk(unit, isFirstChunk));
     batchTokens += unitTokens;
+    isFirstChunk = false;
   }
   flush();
 

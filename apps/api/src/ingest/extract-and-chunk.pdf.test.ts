@@ -6,6 +6,7 @@ import { ExtractionFailedError } from "./errors.js";
 import type { VisionExtractor } from "./types.js";
 import {
   buildMinimalPdf,
+  mixedNativeTablePage,
   nativeTablePage,
   prosePage,
   sparseImagePage,
@@ -274,6 +275,149 @@ describe("extractAndChunk PDF", () => {
     ]);
     await extractAndChunk({ filename: "overlap.pdf", bytes, format: "pdf", vision });
     expect(maxInFlight).toBe(1);
+  });
+
+  it("mixed table page keeps caption and trailing prose as verbatim evidence", async () => {
+    const visionMd = `| A | B | C |\n| --- | --- | --- |\n| 10 | 20 | 30 |\n| 40 | 50 | 60 |`;
+    const vision = visionReturning(visionMd);
+    const bytes = buildMinimalPdf([
+      mixedNativeTablePage(
+        "Table caption",
+        [
+          ["A", "B", "C"],
+          ["10", "20", "30"],
+          ["40", "50", "60"],
+          ["70", "80", "90"],
+        ],
+        "Notes below the grid",
+      ),
+    ]);
+    const result = await extractAndChunk({
+      filename: "mixed.pdf",
+      bytes,
+      format: "pdf",
+      vision,
+    });
+    const pageChunks = result.chunks.filter(
+      (c) => c.location.kind === "pdf" && c.location.pageStart === 1,
+    );
+    const caption = pageChunks.find((c) => c.sourceExcerpt.includes("Table caption"));
+    const trailing = pageChunks.find((c) => c.sourceExcerpt.includes("Notes below"));
+    const visionChunk = pageChunks.find((c) => c.extractionSource === "vision_extracted");
+    expect(caption?.extractionSource).toBe("verbatim");
+    expect(caption?.highlightable).toBe(true);
+    expect(trailing?.extractionSource).toBe("verbatim");
+    expect(trailing?.highlightable).toBe(true);
+    expect(visionChunk?.highlightable).toBe(false);
+    expect(visionChunk?.sourceExcerpt).toContain("| 10 | 20 | 30 |");
+    expect(visionChunk?.sourceExcerpt).not.toContain("Table caption");
+    expect(pageChunks.some((c) => c.sourceExcerpt === "20")).toBe(false);
+    expect(pageChunks.some((c) => c.sourceExcerpt.includes("| A | B | C |"))).toBe(true);
+  });
+
+  it("packs vision table rows on row boundaries with repeated retrieval headers", async () => {
+    const rows = ["| r1 | v1 |", "| r2 | v2 |", "| r3 | v3 |", "| r4 | v4 |", "| r5 | v5 |"];
+    const vision = visionReturning(`| H1 | H2 |\n| --- | --- |\n${rows.join("\n")}`);
+    const bytes = buildMinimalPdf([
+      nativeTablePage([
+        ["H1", "H2"],
+        ["r1", "v1"],
+        ["r2", "v2"],
+        ["r3", "v3"],
+        ["r4", "v4"],
+        ["r5", "v5"],
+      ]),
+    ]);
+    const result = await extractAndChunk({
+      filename: "row-pack.pdf",
+      bytes,
+      format: "pdf",
+      vision,
+      chunking: { targetTokens: 12, maxTokens: 40 },
+    });
+    const tableChunks = result.chunks.filter((c) => c.extractionSource === "vision_extracted");
+    expect(tableChunks.length).toBeGreaterThan(1);
+    const first = tableChunks[0];
+    const later = tableChunks.slice(1);
+    expect(first?.sourceExcerpt).toContain("| H1 | H2 |");
+    expect(first?.sourceExcerpt).toMatch(/\| r1 \| v1 \|/);
+    for (const chunk of later) {
+      expect(chunk.sourceExcerpt).not.toContain("| H1 | H2 |");
+      expect(chunk.retrievalText).toContain("| H1 | H2 |");
+    }
+    const bodyLines = tableChunks
+      .flatMap((c) => c.sourceExcerpt.split("\n"))
+      .filter((line) => line.startsWith("| r"));
+    expect(bodyLines).toEqual(rows);
+  });
+
+  it("inherited header row packing repeats header in later retrievalText only", async () => {
+    const vision = vi.fn(async (input) => {
+      if (input.pageNumber === 1) {
+        return { markdown: `| H1 | H2 |\n| --- | --- |\n| a | b |` };
+      }
+      return { markdown: `| c | d |\n| e | f |\n| g | h |` };
+    });
+    const bytes = buildMinimalPdf([
+      nativeTablePage([
+        ["H1", "H2"],
+        ["a", "b"],
+        ["x", "y"],
+        ["p", "q"],
+      ]),
+      nativeTablePage([
+        ["c", "d"],
+        ["e", "f"],
+        ["g", "h"],
+        ["i", "j"],
+      ]),
+    ]);
+    const result = await extractAndChunk({
+      filename: "inherited-rows.pdf",
+      bytes,
+      format: "pdf",
+      vision,
+      chunking: { targetTokens: 8, maxTokens: 30 },
+    });
+    const page2 = result.chunks.filter(
+      (c) => c.location.kind === "pdf" && c.location.pageStart === 2 && c.extractionSource === "vision_extracted",
+    );
+    expect(page2.length).toBeGreaterThan(1);
+    expect(page2[0]?.retrievalText).toContain("| H1 | H2 |");
+    for (const chunk of page2.slice(1)) {
+      expect(chunk.sourceExcerpt).not.toContain("H1");
+      expect(chunk.retrievalText).toContain("| H1 | H2 |");
+    }
+  });
+
+  it("oversized table row hard-splits without column header on fragments", async () => {
+    const longCell = "x".repeat(220);
+    const vision = visionReturning(`| H1 | H2 |\n| --- | --- |\n| ${longCell} | short |`);
+    const bytes = buildMinimalPdf([
+      nativeTablePage([
+        ["H1", "H2"],
+        [longCell, "short"],
+        ["a", "b"],
+        ["c", "d"],
+      ]),
+    ]);
+    const result = await extractAndChunk({
+      filename: "fat-row.pdf",
+      bytes,
+      format: "pdf",
+      vision,
+      chunking: { targetTokens: 600, maxTokens: 50 },
+    });
+    const rowChunks = result.chunks.filter(
+      (c) => c.extractionSource === "vision_extracted" && c.sourceExcerpt.includes("x"),
+    );
+    expect(rowChunks.length).toBeGreaterThan(1);
+    const restored = rowChunks.map((c) => c.sourceExcerpt).join("");
+    expect(restored).toContain(longCell);
+    for (const chunk of rowChunks) {
+      expect(chunk.retrievalText).not.toContain("| H1 | H2 |");
+      expect(chunk.sourceExcerpt).not.toContain("| --- | --- |");
+    }
   });
 
   it("many prose pages stay single-page locations without silent truncation", async () => {

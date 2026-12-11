@@ -99,7 +99,7 @@ Choose one treatment per page:
 2. **Table structure.** At least three lines have two or more cells, and at least two x-positions align across those lines. A cell break is a horizontal gap clearly larger than a normal word space. Render that page and call Vision with `reason: "table_structure"`.
 3. **Prose.** Otherwise keep the reconstructed text as `verbatim`.
 
-Low word count without an image paint op is prose. Do not send it to Vision. A table page is not also emitted as native text. Mixed caption-plus-table pages therefore keep the validated table only; that gap stays documented rather than growing a region segmenter.
+Low word count without an image paint op is prose. Do not send it to Vision. A `table_structure` page still emits clearly separate native captions and non-table prose above or below the aligned grid y-span as `verbatim`, highlightable chunks on that same page, in reading order (caption, vision table row groups, trailing prose). Lines inside the table y-span that are not part of the aligned grid are not emitted as native prose. The vision markdown table remains the evidence for the grid; native table cell strings are not duplicated as a second prose stream.
 
 Render at most one page image at a time. Scale so the longer edge is at most 1024 pixels, encode PNG, pass those bytes to Vision, then drop the canvas and the buffer before the next page. Do not retain a list of page images on the result.
 
@@ -113,7 +113,8 @@ Table continuity:
 - The previous page's local header is passed as `inheritedHeaderCells` and may be repeated in later `retrievalText`.
 - Inherited headers are not copied into `sourceExcerpt` and do not change the current page number.
 - When a local header exists, do not also prepend the inherited header, even if the two headers differ.
-- Splitting one page's rows across chunks repeats that page's genuine header and separator in the later chunk's `retrievalText`. The first segment's `sourceExcerpt` includes the local header when the page actually has one. Later segments' excerpts are only their body rows.
+- Vision tables are row-packable units. Compatible rows are complete markdown body rows whose column count matches the genuine header and whose `sourceExcerpt` fits within `maxTokens`. Pack those rows into chunks at the target boundary. Later chunks repeat the genuine header and separator in `retrievalText` only; later `sourceExcerpt` values contain whole body rows only. When the page has a local header, the first chunk's `sourceExcerpt` includes that header and separator plus its rows.
+- A single body row larger than `maxTokens` is an explicit hard-bound split via `splitByTokenBudget`. Fragments omit the column header and separator from both `sourceExcerpt` and derived retrieval context. Fragments are not packed with complete aligned rows. Concatenating fragment excerpts restores the full row. That split is not column-aligned evidence.
 
 Password-protected, corrupt, or non-PDF bytes thrown by pdfjs become `pdf_unreadable` with `retryable: false`.
 

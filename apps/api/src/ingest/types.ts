@@ -47,4 +47,8 @@ export type PreparedUnit = {
   retrievalOnlyPrefix?: string;
   /** Prepended to retrievalText when token-splitting yields a later segment of this unit. */
   continuationRetrievalOnlyPrefix?: string;
+  /** Hard-bound row split: no header on fragments and each fragment is its own chunk. */
+  omitHeaderOnSplit?: boolean;
+  /** When true, this unit is packed alone and never merged with neighbors. */
+  standaloneChunk?: boolean;
 };
