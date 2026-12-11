@@ -95,5 +95,6 @@ Unchanged from the extraction slice: markdown heading paths, text line spans, CS
 ## Verification
 
 - `pnpm typecheck`, `pnpm test`, and `pnpm build` — no live Azure/OpenAI calls in tests (fake `IngestModelProvider` in test files only).
-- Integration: Azurite queues + Postgres disposable DBs (`rag_why_test_*`), upload → receive → `ready`, `source_excerpt` ≠ `text`, stale generation no-op, single claim winner, transient provider retry on same generation, pop-receipt renew, out-of-order activation guard, delete during processing, user retry resets claim columns.
+- Integration: Azurite queues + Postgres disposable DBs (`rag_why_test_*`), upload → receive → `ready`, `source_excerpt` ≠ `text`, stale generation no-op, single claim winner, transient provider retry on same generation, pop-receipt renew, out-of-order activation guard, delete during processing (`noop_ack` only — not `leave`), user retry resets claim columns.
+- **Atomic transaction**: Postgres integration test runs `completeIngestVersion` inside a transaction and throws before commit; version must stay non-`ready` and pre-seeded `document_chunks` rows must be unchanged after rollback.
 - Extraction unit tests remain in `extract-and-chunk.*.test.ts` with injected Vision fixtures.

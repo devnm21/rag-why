@@ -6,6 +6,7 @@ import { createIngestModelProvider } from "./ingest/model-provider.js";
 import { createStorageServices } from "./storage/services.js";
 import {
   DEFAULT_LEASE_SECONDS,
+  QUEUE_VISIBILITY_SECONDS,
   processIngestMessage,
   type IngestWorkerDeps,
 } from "./worker/process-ingest.js";
@@ -20,7 +21,7 @@ export type IngestWorkerLoopOptions = {
 };
 
 export async function runIngestWorkerLoop(options: IngestWorkerLoopOptions): Promise<void> {
-  const receiveVisibility = options.receiveVisibilitySeconds ?? DEFAULT_LEASE_SECONDS;
+  const receiveVisibility = options.receiveVisibilitySeconds ?? QUEUE_VISIBILITY_SECONDS;
   const maxBatch = options.maxBatch ?? 4;
   const pollIdleMs = options.pollIdleMs ?? 2_000;
 
@@ -54,12 +55,13 @@ export async function runIngestWorkerLoop(options: IngestWorkerLoopOptions): Pro
       const signal = options.createAbortSignal?.();
       try {
         const outcome = await processIngestMessage(options.deps, message, signal);
+        const popReceipt = outcome.popReceipt ?? message.popReceipt;
         if (
           (outcome.action === "ack" || outcome.action === "noop_ack") &&
           message.messageId &&
-          message.popReceipt
+          popReceipt
         ) {
-          await options.deps.storage.ingestQueue.acknowledge(message.messageId, message.popReceipt);
+          await options.deps.storage.ingestQueue.acknowledge(message.messageId, popReceipt);
         }
       } catch (error) {
         console.error("[ingest-worker] message failed", error);

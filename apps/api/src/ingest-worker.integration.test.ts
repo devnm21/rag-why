@@ -2,12 +2,12 @@ import { randomUUID } from "node:crypto";
 import { QueueClient } from "@azure/storage-queue";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { documentVersions, documents } from "./db/domain-schema.js";
+import { documentChunks, documentVersions, documents } from "./db/domain-schema.js";
 import type { IngestModelProvider } from "./ingest/model-provider.js";
 import { EMBEDDING_DIMENSIONS } from "./ingest/embeddings.js";
 import { BriefValidationError, validateWorkerBrief } from "./ingest/worker-brief.js";
 import { deleteDocumentWithCleanup } from "./repos/documents.js";
-import { tryClaimIngestWork } from "./repos/ingest-worker.js";
+import { completeIngestVersion, tryClaimIngestWork, type IngestLeaseFence } from "./repos/ingest-worker.js";
 import {
   authedAgent,
   uploadNew,
@@ -18,6 +18,7 @@ import {
 } from "./test/integration-context.js";
 import {
   DEFAULT_LEASE_SECONDS,
+  QUEUE_VISIBILITY_SECONDS,
   processIngestMessage,
   type IngestWorkerDeps,
 } from "./worker/process-ingest.js";
@@ -61,7 +62,7 @@ function createFakeProvider(options?: {
 }
 
 async function receiveOneIngest(ctx: IntegrationTestContext) {
-  const messages = await ctx.storage.ingestQueue.receiveBatch(1, DEFAULT_LEASE_SECONDS);
+  const messages = await ctx.storage.ingestQueue.receiveBatch(1, QUEUE_VISIBILITY_SECONDS);
   return messages[0] ?? null;
 }
 
@@ -82,12 +83,13 @@ async function processUntilEmpty(ctx: IntegrationTestContext, provider: IngestMo
       return;
     }
     const outcome = await processIngestMessage(workerDeps(ctx, provider), message);
+    const popReceipt = outcome.popReceipt ?? message.popReceipt;
     if (
       (outcome.action === "ack" || outcome.action === "noop_ack") &&
       message.messageId &&
-      message.popReceipt
+      popReceipt
     ) {
-      await ctx.storage.ingestQueue.acknowledge(message.messageId, message.popReceipt);
+      await ctx.storage.ingestQueue.acknowledge(message.messageId, popReceipt);
     }
   }
 }
@@ -209,9 +211,10 @@ describe("ingest worker integration", () => {
     const message = await receiveOneIngest(ctx);
     const failOutcome = await processIngestMessage(workerDeps(ctx, provider), message!);
     expect(failOutcome.action).toBe("leave");
+    const failReceipt = failOutcome.popReceipt ?? message!.popReceipt!;
     await ctx.storage.ingestQueue.renewVisibility(
       message!.messageId!,
-      message!.popReceipt!,
+      failReceipt,
       message!.messageText!,
       0,
     );
@@ -228,6 +231,9 @@ describe("ingest worker integration", () => {
     const message2 = await receiveOneIngest(ctx);
     const okOutcome = await processIngestMessage(workerDeps(ctx, provider), message2!);
     expect(okOutcome.action).toBe("ack");
+    if (message2?.messageId && okOutcome.popReceipt) {
+      await ctx.storage.ingestQueue.acknowledge(message2.messageId, okOutcome.popReceipt);
+    }
 
     const ready = (
       await ctx.db
@@ -248,16 +254,17 @@ describe("ingest worker integration", () => {
       message!.messageId!,
       message!.popReceipt!,
       message!.messageText!,
-      DEFAULT_LEASE_SECONDS,
+      QUEUE_VISIBILITY_SECONDS,
     );
     await expect(
       client.deleteMessage(message!.messageId!, message!.popReceipt!),
     ).rejects.toBeTruthy();
-    await processIngestMessage(workerDeps(ctx, createFakeProvider()), {
+    const outcome = await processIngestMessage(workerDeps(ctx, createFakeProvider()), {
       ...message!,
       popReceipt: renewed,
     });
-    await client.deleteMessage(message!.messageId!, renewed);
+    expect(outcome.action).toBe("ack");
+    await client.deleteMessage(message!.messageId!, outcome.popReceipt ?? renewed);
   });
 
   it("does not rewind active_version_id when older version completes later", async () => {
@@ -340,7 +347,95 @@ describe("ingest worker integration", () => {
     const outcome = await processIngestMessage(workerDeps(ctx, slowProvider), message!);
     const doc = await ctx.db.select().from(documents).where(eq(documents.id, docId));
     expect(doc.length, `outcome=${outcome.action}`).toBe(0);
-    expect(["ack", "noop_ack", "leave"]).toContain(outcome.action);
+    expect(["ack", "noop_ack"]).toContain(outcome.action);
+    expect(outcome.action).not.toBe("leave");
+  });
+
+  it("rolls back completion when the database transaction aborts (atomic chunk + status)", async () => {
+    const agent = await authedAgent(ctx);
+    const upload = await uploadNew(agent, "atomic.txt", Buffer.from("atomic rollback", "utf8"));
+    const docId = upload.body.document.id as string;
+    const versionId = upload.body.document.latestVersion.id as string;
+    const owner = (
+      await ctx.db.select({ userId: documents.userId }).from(documents).where(eq(documents.id, docId))
+    )[0]?.userId as string;
+    const generation = (
+      await ctx.db
+        .select({ generation: documentVersions.ingestGeneration })
+        .from(documentVersions)
+        .where(eq(documentVersions.id, versionId))
+    )[0]?.generation as string;
+
+    const claim = await ctx.db.transaction((tx) =>
+      tryClaimIngestWork(owner, docId, versionId, generation, tx, DEFAULT_LEASE_SECONDS),
+    );
+    expect(claim.outcome).toBe("claimed");
+
+    const seedText = "pre-existing-chunk";
+    await ctx.db.insert(documentChunks).values({
+      userId: owner,
+      documentId: docId,
+      versionId,
+      chunkIndex: 0,
+      text: seedText,
+      sourceExcerpt: seedText,
+      extractionSource: "verbatim",
+      sourceLocation: { kind: "text", lineStart: 1, lineEnd: 1 },
+    });
+
+    const fence: IngestLeaseFence = {
+      userId: owner,
+      documentId: docId,
+      versionId,
+      generation,
+      attempt: claim.outcome === "claimed" ? claim.attempt : 0,
+    };
+
+    const zeroVector = `[${Array.from({ length: EMBEDDING_DIMENSIONS }, () => 0).join(",")}]`;
+
+    await expect(
+      ctx.db.transaction(async (tx) => {
+        await completeIngestVersion(
+          {
+            fence,
+            chunks: [
+              {
+                chunkIndex: 0,
+                text: "would-be-ready",
+                sourceExcerpt: "would-be-ready",
+                extractionSource: "verbatim",
+                sourceLocation: { kind: "text", lineStart: 1, lineEnd: 1 },
+                embedding: zeroVector,
+              },
+            ],
+            pageCount: null,
+            brief: {
+              summary: "Never committed",
+              docType: "note",
+              statedEffectiveDate: null,
+              starterQuestions: ["Q1?", "Q2?", "Q3?", "Q4?"],
+            },
+          },
+          tx,
+        );
+        throw new Error("forced rollback");
+      }),
+    ).rejects.toThrow("forced rollback");
+
+    const version = (
+      await ctx.db
+        .select({ status: documentVersions.status })
+        .from(documentVersions)
+        .where(eq(documentVersions.id, versionId))
+    )[0];
+    expect(version?.status).toBe("processing");
+
+    const chunks = await ctx.db
+      .select({ text: documentChunks.text })
+      .from(documentChunks)
+      .where(eq(documentChunks.versionId, versionId));
+    expect(chunks).toHaveLength(1);
+    expect(chunks[0]?.text).toBe(seedText);
   });
 });
 

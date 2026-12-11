@@ -71,15 +71,6 @@ export async function tryClaimIngestWork(
     return { outcome: "not_claimed" };
   }
 
-  const eligible =
-    current.status === "queued" ||
-    (current.status === "processing" &&
-      (current.leaseExpiresAt == null || current.leaseExpiresAt <= new Date()));
-
-  if (!eligible) {
-    return { outcome: "not_claimed" };
-  }
-
   const nextStage: IngestStage =
     current.status === "queued" ? "extracting" : current.ingestStage;
 

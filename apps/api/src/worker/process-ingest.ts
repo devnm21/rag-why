@@ -1,5 +1,5 @@
 import type { ReceivedMessageItem } from "@azure/storage-queue";
-import type { DocumentFileKind } from "@rag/shared";
+import { assertNever, type DocumentFileKind } from "@rag/shared";
 import { extensionFromFilename } from "../documents/filename.js";
 import { kindFromExtension } from "../documents/file-kind.js";
 import type { Db } from "../db/index.js";
@@ -34,14 +34,18 @@ import {
   parseQueueBody,
 } from "../storage/queues.js";
 
-export const DEFAULT_LEASE_SECONDS = 600;
+export const QUEUE_VISIBILITY_SECONDS = 30;
+export const INGEST_DB_LEASE_SECONDS = 45;
+export const INGEST_RENEW_INTERVAL_MS = 10_000;
 export const DEFER_VISIBILITY_SECONDS = 30;
+/** DB lease seconds for claims and renewals in the ingest worker. */
+export const DEFAULT_LEASE_SECONDS = INGEST_DB_LEASE_SECONDS;
 
 export type ProcessIngestOutcome =
-  | { action: "ack" }
-  | { action: "noop_ack" }
+  | { action: "ack"; popReceipt?: string }
+  | { action: "noop_ack"; popReceipt?: string }
   | { action: "defer"; popReceipt: string }
-  | { action: "leave" };
+  | { action: "leave"; popReceipt?: string };
 
 export type IngestWorkerDeps = {
   db: Db;
@@ -169,21 +173,43 @@ export async function processIngestMessage(
     attempt: claim.attempt,
   };
 
+  const messageId = message.messageId;
+  let popReceipt = message.popReceipt;
+  let leaseLost = false;
   let renewInFlight: Promise<boolean> | null = null;
+
   const renewLeaseOnce = async (): Promise<void> => {
+    if (leaseLost) {
+      throw new LeaseLostError();
+    }
     if (renewInFlight) {
       const ok = await renewInFlight;
       if (!ok) {
+        leaseLost = true;
         throw new LeaseLostError();
       }
       return;
     }
-    renewInFlight = deps.db.transaction(async (tx) =>
-      renewIngestLease(fence, tx, deps.leaseSeconds),
-    );
+    renewInFlight = (async () => {
+      try {
+        popReceipt = await deps.storage.ingestQueue.renewVisibility(
+          messageId,
+          popReceipt,
+          messageText,
+          QUEUE_VISIBILITY_SECONDS,
+        );
+      } catch {
+        return false;
+      }
+      const dbOk = await deps.db.transaction(async (tx) =>
+        renewIngestLease(fence, tx, deps.leaseSeconds),
+      );
+      return dbOk;
+    })();
     try {
       const ok = await renewInFlight;
       if (!ok) {
+        leaseLost = true;
         throw new LeaseLostError();
       }
     } finally {
@@ -191,17 +217,25 @@ export async function processIngestMessage(
     }
   };
 
+  const renewTimer = setInterval(() => {
+    renewLeaseOnce().catch(() => {
+      leaseLost = true;
+    });
+  }, INGEST_RENEW_INTERVAL_MS);
+
   const touchProgress = async (update: Parameters<typeof updateIngestProgress>[1]) => {
     await renewLeaseOnce();
     const progressOk = await deps.db.transaction(async (tx) =>
       updateIngestProgress(fence, update, tx),
     );
     if (!progressOk) {
+      leaseLost = true;
       throw new LeaseLostError();
     }
   };
 
   try {
+    await renewLeaseOnce();
     if (!version.blobPath || version.sizeBytes == null) {
       throw terminalError("missing_blob", false, "Version blob metadata missing");
     }
@@ -304,16 +338,19 @@ export async function processIngestMessage(
       if (
         error instanceof Error &&
         error.message === "Ingest completion fence mismatch" &&
-        !(await findDocumentForUser(fence.userId, fence.documentId, deps.db))
+        (await ingestTargetDeleted(deps, fence))
       ) {
-        return { action: "noop_ack" };
+        return { action: "noop_ack", popReceipt };
       }
       throw error;
     }
 
-    return { action: completion === "document_deleted" ? "noop_ack" : "ack" };
+    const action = completion === "document_deleted" ? "noop_ack" : "ack";
+    return { action, popReceipt };
   } catch (error) {
-    return handleIngestFailure(deps, fence, claim.attempt, error);
+    return handleIngestFailure(deps, fence, claim.attempt, error, popReceipt);
+  } finally {
+    clearInterval(renewTimer);
   }
 }
 
@@ -340,21 +377,50 @@ class TerminalIngestError extends Error {
   }
 }
 
+async function ingestTargetDeleted(
+  deps: IngestWorkerDeps,
+  fence: IngestLeaseFence,
+): Promise<boolean> {
+  const doc = await findDocumentForUser(fence.userId, fence.documentId, deps.db);
+  if (!doc) {
+    return true;
+  }
+  const version = await findVersionForUser(
+    fence.userId,
+    fence.documentId,
+    fence.versionId,
+    deps.db,
+  );
+  return version == null;
+}
+
 async function handleIngestFailure(
   deps: IngestWorkerDeps,
   fence: IngestLeaseFence,
   attempt: number,
   error: unknown,
+  popReceipt: string,
 ): Promise<ProcessIngestOutcome> {
   if (error instanceof LeaseLostError) {
-    return { action: "leave" };
+    if (await ingestTargetDeleted(deps, fence)) {
+      return { action: "noop_ack", popReceipt };
+    }
+    return { action: "leave", popReceipt };
+  }
+
+  if (error instanceof Error && (error.message === "aborted" || error.name === "AbortError")) {
+    if (await ingestTargetDeleted(deps, fence)) {
+      return { action: "noop_ack", popReceipt };
+    }
+    await deps.db.transaction(async (tx) => releaseIngestToQueued(fence, tx));
+    return { action: "leave", popReceipt };
   }
 
   const { classification, retryable, message } = classifyIngestError(error);
 
   if (retryable && attempt < MAX_INGEST_CLAIM_ATTEMPTS) {
     await deps.db.transaction(async (tx) => releaseIngestToQueued(fence, tx));
-    return { action: "leave" };
+    return { action: "leave", popReceipt };
   }
 
   const failedRetryable = retryable && attempt >= MAX_INGEST_CLAIM_ATTEMPTS;
@@ -376,7 +442,7 @@ async function handleIngestFailure(
     retryable: failedRetryable,
   });
 
-  return poisoned ? { action: "ack" } : { action: "leave" };
+  return poisoned ? { action: "ack", popReceipt } : { action: "leave", popReceipt };
 }
 
 function classifyIngestError(error: unknown): {
@@ -407,9 +473,6 @@ function classifyIngestError(error: unknown): {
   }
   if (error instanceof EmbeddingValidationError || error instanceof BriefValidationError) {
     return { classification: "provider_validation", retryable: true, message: String(error.message) };
-  }
-  if (error instanceof Error && (error.message === "aborted" || error.name === "AbortError")) {
-    return { classification: "aborted", retryable: true, message: error.message };
   }
   if (error instanceof Error && error.message.includes("Provider HTTP")) {
     return { classification: "provider_http", retryable: true, message: error.message };
@@ -448,6 +511,6 @@ function ingestFormatForKind(kind: DocumentFileKind): IngestFormat {
     case "csv":
       return "csv";
     default:
-      return "text";
+      return assertNever(kind);
   }
 }
