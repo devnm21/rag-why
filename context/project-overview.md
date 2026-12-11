@@ -38,7 +38,7 @@
 - Transactional hard delete (`ON DELETE CASCADE` + `blob_deletion_jobs` outbox) guaranteeing both DB rows and object-store blobs are gone.
 
 ### Table-Aware Ingestion & Document Orientation
-- Strategy-based `DocumentExtractor`: Azure Document Intelligence `prebuilt-layout` (Markdown tables + page spans) primary, with automatic fallback to `HybridPdfJsVisionExtractor` (`pdfjs-dist` + Vision LLM on table/low-density pages).
+- In-house pure-TypeScript `HybridPdfExtractor`: parses `(x, y)` text coordinates and PDF vector drawing operators via `pdfjs-dist` to assemble clean prose pages directly in milliseconds, while rendering pages with detected table grids, multi-column alignments, or low text density via `@napi-rs/canvas` to Vision LLM (`gpt-4.1-mini` / `gpt-4o-mini`) with trailing header context from page `N-1`.
 - Structure-aware Markdown chunking that keeps tables whole up to token budget and repeats Markdown header + separator rows across split sub-chunks.
 - Contextual chunk headers (`[Document | Version | Effective Date | Pages | Heading Path]`) embedded alongside prose/tables.
 - Auto-generated `DocumentBrief` (3-sentence summary, `docType`, `statedEffectiveDate`, 4 grounded starter questions).

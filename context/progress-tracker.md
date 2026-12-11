@@ -30,8 +30,9 @@ Update this file after every meaningful implementation change.
 
 ## Locked Infrastructure Decisions
 
-- **Target Cloud**: 100% Azure (`Azure Container Apps` for `apps/web` + `apps/api`, `Azure Database for PostgreSQL Flexible Server` with `vector` extension, `Azure Blob Storage`, `Azure AI Foundry` for `gpt-4.1` / `gpt-4.1-mini` / `text-embedding-3-small` / `Cohere Rerank 4.0 Fast`, and `Azure AI Document Intelligence` `prebuilt-layout`) in a dedicated resource group (`rg-rag-why`) on the user's personal Azure subscription.
-- **Credential Setup**: Provision AI, Document Intelligence, and Blob Storage resources via `az` CLI directly into local gitignored `.env` once personal `az login` is active.
+- **Target Cloud**: 100% Azure (`Azure Container Apps` for `apps/web` + `apps/api`, `Azure Database for PostgreSQL Flexible Server` with `vector` extension, `Azure Blob Storage`, and `Azure AI Foundry` for `gpt-4.1` / `gpt-4.1-mini` / `text-embedding-3-small` / `Cohere Rerank 4.0 Fast`) in a dedicated resource group (`rg-rag-why`) on `pydev21@gmail.com` (`Azure subscription 1`, via `AZURE_CONFIG_DIR=~/.azure-personal`).
+- **PDF Table Extraction**: Dropped Azure Document Intelligence completely so we don't outsource a core take-home engineering problem or introduce separate codepaths for local reviewers. Built 100% in-house in TypeScript using `pdfjs-dist` coordinate/ruling-line inspection + `@napi-rs/canvas` page rendering + `gpt-4.1-mini` Vision Markdown extraction on table/complex pages.
+- **Credential Setup**: Provision Azure AI Foundry and Blob Storage resources via `AZURE_CONFIG_DIR=~/.azure-personal az` directly into local gitignored `.env`.
 
 ## Architecture Decisions
 

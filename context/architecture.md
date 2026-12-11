@@ -11,7 +11,7 @@
 | Database | PostgreSQL 16 + Drizzle ORM | Relational source of truth for users, sessions, documents, versions, conversations, job leases, and delete outbox |
 | Vector & Lexical Search | `pgvector` (0.8+ HNSW) + Postgres `tsvector` GIN | Transactional hybrid dense + lexical candidate retrieval scoped to active versions |
 | Blob Storage | `BlobStore` (`AzureBlobStore` / `LocalDiskBlobStore`) | Private binary storage for raw uploads with HTTP `Range` (`206`) streaming |
-| PDF Layout Extraction | Azure Document Intelligence (`prebuilt-layout`) + `pdfjs-dist`/Vision fallback | Page-preserving PDF-to-Markdown extraction keeping multi-column layouts and tables intact |
+| PDF Layout Extraction | In-house TypeScript `HybridPdfExtractor` (`pdfjs-dist` + `@napi-rs/canvas` + Vision LLM) | Coordinate-aware prose assembly + selective page rendering to Markdown tables with zero external OCR SaaS |
 | LLM, Embeddings & Rerank | Azure AI Foundry (`gpt-4.1`, `gpt-4.1-mini`, `text-embedding-3-small`, `Cohere Rerank 4.0 Fast`) + OpenAI fallback | Query condensation, document brief generation, 1536-d embeddings, cross-encoder reranking, and grounded answer synthesis |
 | Testing & Eval | Vitest + Supertest + custom `pnpm eval` CLI | Integration tests against real Postgres + quantitative retrieval/grounding evaluation |
 
