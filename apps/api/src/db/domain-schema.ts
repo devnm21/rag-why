@@ -20,6 +20,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { vector } from "drizzle-orm/pg-core/columns/vector_extension/vector";
@@ -69,6 +70,12 @@ export const documentVersions = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     completedAt: timestamp("completed_at", { withTimezone: true }),
+    ingestGeneration: uuid("ingest_generation").notNull().defaultRandom(),
+    ingestDispatchedAt: timestamp("ingest_dispatched_at", { withTimezone: true }),
+    ingestDispatchDueAt: timestamp("ingest_dispatch_due_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    ingestDispatchAttempts: integer("ingest_dispatch_attempts").notNull().default(0),
   },
   (table) => [
     unique("document_versions_id_document_user_unique").on(
@@ -78,6 +85,12 @@ export const documentVersions = pgTable(
     ),
     unique("document_versions_document_version_unique").on(table.documentId, table.versionNumber),
     index("document_versions_user_document_idx").on(table.userId, table.documentId),
+    index("document_versions_ingest_dispatch_recovery_idx")
+      .on(table.status, table.ingestDispatchDueAt)
+      .where(sql`${table.ingestDispatchedAt} IS NULL`),
+    uniqueIndex("document_versions_pending_content_unique")
+      .on(table.documentId, table.sha256)
+      .where(sql`${table.status} IN ('queued', 'processing')`),
     // Deferred FK builder breaks the circular documents <-> document_versions composite reference.
     new ForeignKeyBuilder(
       (): ForeignKeyConfig => ({
@@ -181,14 +194,26 @@ export const messages = pgTable(
   ],
 );
 
-export const blobDeletionJobs = pgTable("blob_deletion_jobs", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  blobPath: text("blob_path").notNull(),
-  reason: text("reason").notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  processedAt: timestamp("processed_at", { withTimezone: true }),
-  attempts: integer("attempts").notNull().default(0),
-});
+export const blobDeletionJobs = pgTable(
+  "blob_deletion_jobs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    blobPath: text("blob_path").notNull(),
+    reason: text("reason").notNull(),
+    versionId: uuid("version_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+    attempts: integer("attempts").notNull().default(0),
+    dueAt: timestamp("due_at", { withTimezone: true }).notNull().defaultNow(),
+    lastError: text("last_error"),
+  },
+  (table) => [
+    index("blob_deletion_jobs_recovery_idx").on(table.processedAt, table.dueAt),
+    uniqueIndex("blob_deletion_jobs_pending_version_unique")
+      .on(table.versionId)
+      .where(sql`${table.processedAt} IS NULL AND ${table.versionId} IS NOT NULL`),
+  ],
+);
 
 export const activeDocumentChunks = pgView("active_document_chunks", {
   id: uuid("id"),
