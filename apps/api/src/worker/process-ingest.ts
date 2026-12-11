@@ -4,35 +4,29 @@ import { extensionFromFilename } from "../documents/filename.js";
 import { kindFromExtension } from "../documents/file-kind.js";
 import type { Db } from "../db/index.js";
 import { extractAndChunk } from "../ingest/extract-and-chunk.js";
-import {
-  EMBED_BATCH_SIZE,
-  embeddingVectorLiteral,
-  EmbeddingValidationError,
-} from "../ingest/embeddings.js";
-import { ExtractionFailedError } from "../ingest/errors.js";
+import { EMBED_BATCH_SIZE, embeddingVectorLiteral } from "../ingest/embeddings.js";
 import type { IngestFormat } from "../ingest/types.js";
 import type { IngestModelProvider } from "../ingest/model-provider.js";
-import { IngestBlobError, readBlobBytesBounded } from "../ingest/read-version-bytes.js";
-import { BriefValidationError, buildBriefEvidence } from "../ingest/worker-brief.js";
-import { findDocumentForUser, findVersionForUser } from "../repos/documents.js";
+import { readBlobBytesBounded } from "../ingest/read-version-bytes.js";
+import { buildBriefEvidence } from "../ingest/worker-brief.js";
+import { findVersionForUser } from "../repos/documents.js";
 import {
   completeIngestVersion,
   hasLiveIngestLease,
-  markIngestFailed,
-  MAX_INGEST_CLAIM_ATTEMPTS,
-  releaseIngestToQueued,
   renewIngestLease,
   tryClaimIngestWork,
   updateIngestProgress,
   type IngestLeaseFence,
 } from "../repos/ingest-worker.js";
 import type { StorageServices } from "../storage/services.js";
+import { DocumentIngestMessageSchema, parseQueueBody } from "../storage/queues.js";
 import {
-  DocumentIngestMessageSchema,
-  IngestPoisonMessageSchema,
-  type IngestPoisonMessage,
-  parseQueueBody,
-} from "../storage/queues.js";
+  handleIngestFailure,
+  ingestTargetDeleted,
+  LeaseLostError,
+  publishPoison,
+  terminalError,
+} from "./ingest-failure.js";
 
 export const QUEUE_VISIBILITY_SECONDS = 30;
 export const INGEST_DB_LEASE_SECONDS = 45;
@@ -351,152 +345,6 @@ export async function processIngestMessage(
     return handleIngestFailure(deps, fence, claim.attempt, error, popReceipt);
   } finally {
     clearInterval(renewTimer);
-  }
-}
-
-class LeaseLostError extends Error {
-  constructor() {
-    super("Ingest lease lost");
-    this.name = "LeaseLostError";
-  }
-}
-
-function terminalError(classification: string, retryable: boolean, message: string): TerminalIngestError {
-  return new TerminalIngestError(classification, retryable, message);
-}
-
-class TerminalIngestError extends Error {
-  readonly classification: string;
-  readonly retryable: boolean;
-
-  constructor(classification: string, retryable: boolean, message: string) {
-    super(message);
-    this.name = "TerminalIngestError";
-    this.classification = classification;
-    this.retryable = retryable;
-  }
-}
-
-async function ingestTargetDeleted(
-  deps: IngestWorkerDeps,
-  fence: IngestLeaseFence,
-): Promise<boolean> {
-  const doc = await findDocumentForUser(fence.userId, fence.documentId, deps.db);
-  if (!doc) {
-    return true;
-  }
-  const version = await findVersionForUser(
-    fence.userId,
-    fence.documentId,
-    fence.versionId,
-    deps.db,
-  );
-  return version == null;
-}
-
-async function handleIngestFailure(
-  deps: IngestWorkerDeps,
-  fence: IngestLeaseFence,
-  attempt: number,
-  error: unknown,
-  popReceipt: string,
-): Promise<ProcessIngestOutcome> {
-  if (error instanceof LeaseLostError) {
-    if (await ingestTargetDeleted(deps, fence)) {
-      return { action: "noop_ack", popReceipt };
-    }
-    return { action: "leave", popReceipt };
-  }
-
-  if (error instanceof Error && (error.message === "aborted" || error.name === "AbortError")) {
-    if (await ingestTargetDeleted(deps, fence)) {
-      return { action: "noop_ack", popReceipt };
-    }
-    await deps.db.transaction(async (tx) => releaseIngestToQueued(fence, tx));
-    return { action: "leave", popReceipt };
-  }
-
-  const { classification, retryable, message } = classifyIngestError(error);
-
-  if (retryable && attempt < MAX_INGEST_CLAIM_ATTEMPTS) {
-    await deps.db.transaction(async (tx) => releaseIngestToQueued(fence, tx));
-    return { action: "leave", popReceipt };
-  }
-
-  const failedRetryable = retryable && attempt >= MAX_INGEST_CLAIM_ATTEMPTS;
-  await deps.db.transaction(async (tx) =>
-    markIngestFailed(
-      fence,
-      { classification, retryable: failedRetryable, failureMessage: message },
-      tx,
-    ),
-  );
-
-  const poisoned = await publishPoison(deps, {
-    userId: fence.userId,
-    documentId: fence.documentId,
-    versionId: fence.versionId,
-    generation: fence.generation,
-    classification,
-    attempt,
-    retryable: failedRetryable,
-  });
-
-  return poisoned ? { action: "ack", popReceipt } : { action: "leave", popReceipt };
-}
-
-function classifyIngestError(error: unknown): {
-  classification: string;
-  retryable: boolean;
-  message: string;
-} {
-  if (error instanceof ExtractionFailedError) {
-    return {
-      classification: error.classification,
-      retryable: error.retryable,
-      message: error.message,
-    };
-  }
-  if (error instanceof IngestBlobError) {
-    return {
-      classification: error.classification,
-      retryable: error.retryable,
-      message: error.message,
-    };
-  }
-  if (error instanceof TerminalIngestError) {
-    return {
-      classification: error.classification,
-      retryable: error.retryable,
-      message: error.message,
-    };
-  }
-  if (error instanceof EmbeddingValidationError || error instanceof BriefValidationError) {
-    return { classification: "provider_validation", retryable: true, message: String(error.message) };
-  }
-  if (error instanceof Error && error.message.includes("Provider HTTP")) {
-    return { classification: "provider_http", retryable: true, message: error.message };
-  }
-  return {
-    classification: "ingest_failed",
-    retryable: true,
-    message: error instanceof Error ? error.message : "Unknown ingest failure",
-  };
-}
-
-async function publishPoison(
-  deps: IngestWorkerDeps,
-  message: IngestPoisonMessage,
-): Promise<boolean> {
-  const parsed = IngestPoisonMessageSchema.safeParse(message);
-  if (!parsed.success) {
-    return false;
-  }
-  try {
-    await deps.storage.ingestPoisonQueue.publish(parsed.data);
-    return true;
-  } catch {
-    return false;
   }
 }
 

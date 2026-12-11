@@ -6,7 +6,7 @@ Update this file after every meaningful implementation change.
 
 - **Units 01 and 05 complete** — Database, shared contracts, Better Auth API, and web auth/theme.
 - **Unit 06 vault and briefs wired** — Protected workspace, live document reads, mixed uploads, replacement, retry, deletion, and active briefs. Worker-driven readiness and chat complete in their respective units.
-- **Unit 03 extraction slice landed** — `extractAndChunk` for PDF, Markdown, text, and CSV. Queue claim, persistence, embeddings, briefs, and `worker.ts` are still unbuilt.
+- **Unit 03 ingest worker integrated** — PDF and text extraction, fenced queue claims, embeddings and briefs, and atomic ready activation.
 - **Unit 02 vault API merged from `4d007d8`** — Replacement-only upload, auth, tenant vault, async blob purge, and locked citation scrub on delete are in this tree (citation-scrub lock follow-up landed on this branch). Combined install keeps `pdfjs-dist` `4.10.38` and `@napi-rs/canvas` `0.1.65` for extraction and adds Unit 02 Azure/busboy dependencies.
 
 - **Unit 07 inspector presenter integrated** — Exact citation identity, lazy PDF preview, safe quote highlights, and source status. Mounting and the conversation flow follow the Unit 04 API.
@@ -32,14 +32,15 @@ Update this file after every meaningful implementation change.
 
 - **Unit 06 live vault**: The Unit 02 API now feeds the vault, upload batches, replacement, retry, deletion, and ready briefs. Local browser checks with a disposable database covered uploads, fixture-driven activation, retry, draft retention, and delete. Accepted-version tests cover queued, processing, failed, and activated v2 while v1 stays usable. Integrated typecheck, all 175 tests, and the production build passed. The real upload-to-brief gate depends on the Unit 03 worker.
 
+- **Unit 03 worker**: Migration `0002_ingest_worker.sql` adds claim fencing and a separate citable `source_excerpt`. The ingest consumer renews queue visibility and the Postgres lease, retains the latest queue receipt, and publishes chunks, brief, and automatic activation in one transaction. Azurite and PostgreSQL tests cover duplicate and stale delivery, retry, delete during ingestion, rollback, and replacement ordering with an injected provider.
+
 ## In Progress
-- Unit 03 worker integration (queue claim, persistence, embeddings, briefs, and worker entrypoint).
+- Verify the compiled ingest and purge processes against the public web origin and local dependencies.
 - Unit 04 retrieval ranking and evidence checks.
 - Unit 07 workspace and conversation wiring, including the Source Inspector browser check.
 
 ## Next Up
 
-- **Unit 03 remainder**: wire `extractAndChunk` into the ingestion worker. Do not treat the extraction slice as the whole unit.
 - Verify upload-to-brief through the real Unit 03 worker, then connect Unit 07 chat to the vault.
 
 ## Open Questions
@@ -63,6 +64,8 @@ Update this file after every meaningful implementation change.
 - **Unit 01 additions**: `active_document_chunks` view filters `documents.active_version_id` + `document_versions.status = 'ready'`. `documents.active_version_id` composite FK uses `ON DELETE NO ACTION` so active versions cannot be deleted until deactivated. Better Auth `session.cookieCache.enabled = false` for immediate sign-out. `BETTER_AUTH_*` + `NEXT_PUBLIC_APP_URL` env validation with dev-only localhost defaults.
 
 ## Caught AI Mistakes
+
+- **Unit 03 queue lease**: The first worker renewed only its database claim and could ack with an obsolete queue receipt. Joint renewals now keep the latest receipt, and deleted work is acknowledged without writing back to the vault.
 
 - **Unit 02 inclusive upload cap**: Busboy's limit event fired at equality, so preflight rejected a file at the documented size cap. A one-byte parser sentinel now distinguishes the exact cap from oversized data. The public production path accepted 26,214,400 bytes and returned 413 for 26,214,401 bytes.
 

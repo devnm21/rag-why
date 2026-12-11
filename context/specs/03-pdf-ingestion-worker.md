@@ -16,6 +16,8 @@ The ingest worker fails closed at startup unless a model backend is configured. 
 
 Poison queue name: `AZURE_INGEST_POISON_QUEUE_NAME` (default `document-ingest-poison`).
 
+Claim eligibility is the SQL predicate only (`queued`, or `processing` with a null or expired `lease_expires_at`). Receive visibility is 30 seconds and the DB lease is 45 seconds from Postgres `now()`. An active claim renews both together about every 10 seconds, one renew in flight, and ack uses the latest pop receipt. A missing document or version is `noop_ack`. Abort releases an owned row to `queued` and does not poison it.
+
 ## Worker integration interface
 
 The worker calls one function for parsing. It does not re-parse file formats elsewhere.
