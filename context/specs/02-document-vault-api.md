@@ -201,3 +201,7 @@ Also run `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm --filter @rag/api db
 ## Documentation updates
 
 Update `context/project-overview.md`, `context/architecture.md`, `context/code-standards.md`, and `context/specs/00-build-plan.md` to remove version history, manual activation/rollback, and "Make active". Record the replacement-only decision, the retry endpoint's latest-version rule, automatic ready activation by Unit 03, the deletion transaction and Unit 04 citation contract in `context/progress-tracker.md`. Do not change `context/ui-context.md` (already replacement-only) unless a stale mention remains.
+
+## Public web transport
+
+The Next.js app forwards document uploads as streams to the internal API. The file path keeps a rewrite so `HEAD` and byte-range responses preserve their length headers. The production web path accepted a 26,210,304-byte file, returned the exact requested 64-byte range with `206`, rejected an oversized upload with `413`, and returned `404` for the original file after deletion.
