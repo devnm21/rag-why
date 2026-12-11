@@ -17,6 +17,8 @@ Update this file after every meaningful implementation change.
 
 ## Completed
 
+- **Unit 08 local Docker (2026-12-12, worktree `t3-5d96d42a`, branch `t3/unit-08-docker-packaging`)** — `Dockerfile.api`, `Dockerfile.web`, `.dockerignore`, full compose stack (loopback ports, explicit in-network Azurite endpoints, `NODE_ENV=production` auth env from compose, `bootstrap-storage` one-shot, `dist/drizzle` migration copy, ingest worker `restart: on-failure` stub vs blob `unless-stopped`). Verified `pnpm install`, `@rag/api` `tsc` build, and compiled migrate folder resolution. **Not verified in this worktree:** full `docker compose up --build` smoke (default ports avoided; parent isolation). **Not done:** Azure ACA / Postgres Flexible Server deploy.
+
 - Initialized Six-File Context System (`CLAUDE.md`, `AGENTS.md`, `context/*`, `context/specs/00-build-plan.md`, `context/specs/01-monorepo-and-schema.md`).
 - Provisioned Azure resource group `rg-rag-why` (`eastus2`) on `pydev21@gmail.com`: Azure AI Services (`ragwhy-ai-dn2612` with `gpt-4o`, `gpt-4.1-mini`, `text-embedding-3-small`), private Azure Blob Storage (`ragwhystoredn2612` / `documents`), and Azure Storage Queues (`document-ingest`, `document-ingest-poison`, `blob-delete`), and wrote gitignored `.env`.
 - Scaffolded clean monorepo boilerplate (`pnpm-workspace.yaml`, `docker-compose.yml`, `packages/shared`, `apps/api` Express + worker entrypoints, `apps/web` Next.js + Tailwind + `ui-context.md` CSS variables).
@@ -41,6 +43,7 @@ Update this file after every meaningful implementation change.
 ## In Progress
 - Unit 04 owner-scoped retrieval, conversation persistence, and SSE/verification.
 - Unit 07 workspace and conversation wiring, including the Source Inspector browser check.
+- **Unit 08 local Docker packaging** — two images, full `docker-compose.yml`, bootstrap/migrate one-shots, docs (`context/specs/08-deploy-and-submission.md`, root `README.md`). Cloud deploy **not** started.
 
 ## Next Up
 
@@ -89,6 +92,8 @@ Update this file after every meaningful implementation change.
 - **Unit 03 extraction — frozen install failed:** **Symptom**: `pnpm install --frozen-lockfile` exited 1 after the canvas pin. **Root cause**: `package.json` pins `@napi-rs/canvas` to exact `0.1.65` (1.x breaks pdfjs `fill`) while the lockfile specifier was still `^0.1.65`. **Fix**: set the lockfile specifier to `0.1.65`.
 - **Unit 03 extraction — packed quotes lost blank lines:** **Symptom**: after the header fix, every packed excerpt was joined with one newline, so a blank line between two text paragraphs collapsed into one paragraph, and a CSV chunk that already included row 1 also gained a `Columns:` prefix. The pixel helper also used an inline `import()`. **Root cause**: the CSV join was applied to every format, and the first `Columns:` prefix was kept even when header row 1 was in the chunk. **Fix**: join text and Markdown by the original line gap, join CSV rows without an extra blank line, skip `Columns:` when row 1 is included, and import canvas at the top of the test.
 - **Unit 03 extraction — page packer and PDF buffer (seen in review):** generic chunk packing could merge two PDF pages into one location, and `getDocument` can detach the caller's bytes. Packing is now per page, and the loader copies the bytes first. Table detection uses the smallest text gap as the word-space baseline so a real column gap still counts; the fixture's pdfjs items land at x 72 and x 200 and classify as `table_structure`.
+- **Unit 08 Docker — disk full during first file writes:** initial `StrReplace`/`Write` failed with *no space left on device*; `docker system prune` freed space before completing Dockerfiles.
+
 - **Unit 03 extraction — monolithic vision table units:** **Symptom:** multi-row PDF tables were one `PreparedUnit`, so `expandOversizedUnits` whitespace-split mid-row and broke numeric cell alignment in citations. Captions on `table_structure` pages were dropped. **Fix:** parse vision output into per-row units with retrieval-only header continuation, pack at row boundaries with `\n` joins on the same PDF page, preserve caption/trailing prose outside the native grid y-span as separate `verbatim` chunks, and hard-split oversized rows without column headers on fragments. Spec `03-pdf-ingestion-worker.md` updated accordingly.
 
 - **Unit 05 theme toggle:** The browser initially set an explicit light-theme attribute while the server removed it. Both paths now omit the attribute for Light and set it for Dark.

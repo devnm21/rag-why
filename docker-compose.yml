@@ -1,32 +1,182 @@
+x-api-image: &api-image
+  image: rag-why-api:local
+  build:
+    context: .
+    dockerfile: Dockerfile.api
+
+x-api-env: &api-env
+  NODE_ENV: production
+  PORT: 4000
+  DATABASE_URL: postgresql://postgres:postgres@postgres:5432/rag_why
+  BETTER_AUTH_SECRET: dev-only-better-auth-secret-at-least-32-chars!!
+  BETTER_AUTH_URL: http://localhost:3000
+  NEXT_PUBLIC_APP_URL: http://localhost:3000
+  AZURE_STORAGE_CONTAINER_NAME: documents
+  AZURE_INGEST_QUEUE_NAME: document-ingest
+  AZURE_INGEST_POISON_QUEUE_NAME: document-ingest-poison
+  AZURE_BLOB_DELETE_QUEUE_NAME: blob-delete
+  AZURE_STORAGE_CONNECTION_STRING: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;QueueEndpoint=http://azurite:10001/devstoreaccount1;"
+  TMPDIR: /tmp/rag-scratch
+
 services:
   postgres:
     image: pgvector/pgvector:pg16
-    container_name: rag-why-postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: ${POSTGRES_DB:-rag_why}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-rag_why}"]
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-rag_why}",
+        ]
       interval: 3s
       timeout: 3s
       retries: 15
 
   azurite:
-    image: mcr.microsoft.com/azure-storage/azurite:latest
-    container_name: rag-why-azurite
+    image: mcr.microsoft.com/azure-storage/azurite:3.34.0
     restart: unless-stopped
     command: "azurite --blobHost 0.0.0.0 --queueHost 0.0.0.0 --tableHost 0.0.0.0 --skipApiVersionCheck"
     ports:
-      - "${AZURITE_BLOB_PORT:-10000}:10000"
-      - "${AZURITE_QUEUE_PORT:-10001}:10001"
+      - "127.0.0.1:${AZURITE_BLOB_PORT:-10000}:10000"
+      - "127.0.0.1:${AZURITE_QUEUE_PORT:-10001}:10001"
     volumes:
       - azuritedata:/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:10000/devstoreaccount1?comp=list').then(()=>process.exit(0)).catch(()=>process.exit(1))",
+        ]
+      interval: 3s
+      timeout: 5s
+      retries: 15
+      start_period: 5s
+
+  migrate:
+    <<: *api-image
+    restart: on-failure:3
+    environment:
+      <<: *api-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["node", "dist/src/db/migrate.js"]
+    working_dir: /app/apps/api
+
+  bootstrap:
+    <<: *api-image
+    restart: on-failure:5
+    environment:
+      <<: *api-env
+    depends_on:
+      azurite:
+        condition: service_healthy
+    command: ["node", "dist/src/scripts/bootstrap-storage.js"]
+    working_dir: /app/apps/api
+
+  api:
+    <<: *api-image
+    restart: unless-stopped
+    environment:
+      <<: *api-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      bootstrap:
+        condition: service_completed_successfully
+    command: ["node", "dist/src/server.js"]
+    working_dir: /app/apps/api
+    ports:
+      - "127.0.0.1:${API_PORT:-4000}:4000"
+    tmpfs:
+      - /tmp/rag-scratch:size=256m,uid=1000,gid=1000,mode=0700
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  ingest-worker:
+    <<: *api-image
+    restart: on-failure
+    environment:
+      <<: *api-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      bootstrap:
+        condition: service_completed_successfully
+    command: ["node", "dist/src/worker.js"]
+    working_dir: /app/apps/api
+
+  blob-delete-worker:
+    <<: *api-image
+    restart: unless-stopped
+    environment:
+      <<: *api-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      bootstrap:
+        condition: service_completed_successfully
+    command: ["node", "dist/src/blob-worker.js"]
+    working_dir: /app/apps/api
+    tmpfs:
+      - /tmp/rag-scratch:size=64m,uid=1000,gid=1000,mode=0700
+
+  web:
+    image: rag-why-web:local
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+      args:
+        API_INTERNAL_URL: http://api:4000
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      HOSTNAME: 0.0.0.0
+      PORT: 3000
+      API_INTERNAL_URL: http://api:4000
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/sign-in').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
 
 volumes:
   pgdata:

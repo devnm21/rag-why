@@ -37,11 +37,19 @@
   - Stores auth records, document lineage (`documents.active_version_id`), version preparation status (`queued | processing | ready | superseded | failed`, retryability), chunk text + source location metadata (`page_start/end`, `line_start/end`, `row_start/end`, `extraction_source: 'verbatim' | 'vision_extracted'`), 1536-d embeddings, `tsvector` columns, per-message citation snapshots tied to the original document version, and blob-deletion outbox rows.
   - On hard delete (`DELETE /api/documents/:id`), the same SQL transaction locks the owned document, upserts one pending `blob_deletion_jobs` row per version, marks matching `messages.citations` entries as `sourceDeleted: true` while scrubbing their stored `verbatimQuote` text (so nothing taken from a deleted document lingers), clears `active_version_id` (the pointer FK is `NO ACTION`), then cascades `documents -> document_versions -> document_chunks`. Answer text and citation order are preserved.
   - Raw file binaries are never stored in Postgres `bytea`.
-- **Azure Blob Storage & Queues (`Azurite` locally via `UseDevelopmentStorage=true`, `ragwhystoredn2612` in cloud)**:
+- **Azure Blob Storage & Queues** (`ragwhystoredn2612` in cloud; **`Azurite` in local Docker**):
+  - **Host dev** may use `UseDevelopmentStorage=true` against loopback Azurite.
+  - **Docker Compose** sets an explicit emulator connection string with `BlobEndpoint=http://azurite:10000/devstoreaccount1` and `QueueEndpoint=http://azurite:10001/devstoreaccount1` (not `UseDevelopmentStorage=true`, which would target in-container `127.0.0.1`).
   - Private `documents` container storing immutable version blobs at `users/<userId>/documents/<documentId>/versions/<versionId><ext>`. Version blobs are never overwritten; superseded versions stay readable for historical citations.
   - Queues: `document-ingest`, `document-ingest-poison`, and `blob-delete`.
   - A pending `blob_deletion_jobs` row per version acts as both the upload-orphan guard (due after a bounded upload window) and the durable delete intent. The API recovery loop republishes undelivered ingest work and due purge intents; the blob-purge consumer acknowledges only after the SDK delete succeeds.
   - Files stream exclusively through `GET /api/documents/:docId/versions/:verId/file` after verifying `userId` ownership and the parent document, supporting HTTP `Range` (`206`) for fast `pdfjs` page rendering. No Azure SAS URLs are issued.
+
+### Local Docker topology (Unit 08)
+
+- **Images**: `Dockerfile.web` (Next standalone, `API_INTERNAL_URL=http://api:4000` at build and runtime) and `Dockerfile.api` (Express + compiled worker/migrate/bootstrap commands).
+- **Compose order**: healthy `postgres` → one-shot `migrate` (`node dist/src/db/migrate.js`, SQL under `apps/api/dist/drizzle`) → healthy `azurite` → one-shot `bootstrap` (container + three queues) → `api` / workers → healthy `web` on loopback `:3000`.
+- **Ingest worker** on current branch: stub exits `0`; **blob-delete worker** runs the real queue loop. API ingest dispatch and recovery unchanged.
 
 ## Auth and Access Model
 
