@@ -112,6 +112,8 @@ Built both images and started the isolated Compose project with the compiled ing
 
 After integrating chat, both images were rebuilt from a Git archive of `1ba8a81`. The public origin passed upload-to-ready, incremental SSE progress before answer commit, duplicate send, abstention, same-slot retry, v2 activation and byte-identical v1 retrieval, citation scrubbing on delete, and eventual blob purge. The compiled migration replay left five records. The disposable Compose project and its volumes were removed after the run.
 
+After the hourly chat quota landed, the same local release smoke passed with six migrations on images built from `6262d73`. At the configured cap, the public origin returned 429 and `Retry-After` for a new turn, and a replay still returned the original turn without spending budget. Typecheck, 394 tests, production build, and fixture-based eval passed on the integrated checkout.
+
 ## Azure deployment package
 
 The Bicep package in `deploy/azure/` deploys the private network, Postgres, Container Apps environment, and migration job first. After the migration succeeds, it creates the public web app, private API and independently scaled workers. The operator supplies digest-pinned images and the existing storage and AI resources. See [the runbook](../../deploy/azure/README.md) for exact inputs and verification.
