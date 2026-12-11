@@ -21,7 +21,7 @@ export function createTestRoutes(db: Db, auth: Auth): Router {
       if (!userId) {
         throw new AppHttpError(401, "UNAUTHORIZED", "Authentication required");
       }
-      const document = await findDocumentForUser(db, userId, documentId);
+      const document = await findDocumentForUser(userId, documentId, db);
       if (!document) {
         throw new AppHttpError(404, "NOT_FOUND", "Document not found");
       }

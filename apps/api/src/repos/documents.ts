@@ -5,9 +5,9 @@ import { documents } from "../db/domain-schema.js";
 export type DocumentRecord = typeof documents.$inferSelect;
 
 export async function findDocumentForUser(
-  db: Db,
   userId: string,
   documentId: string,
+  db: Db,
 ): Promise<DocumentRecord | null> {
   const rows = await db
     .select()

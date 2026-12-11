@@ -12,6 +12,12 @@ export const TEST_ORIGIN = "http://localhost:3000";
 const ADMIN_DATABASE_URL =
   process.env.PG_ADMIN_URL ?? "postgresql://postgres:postgres@localhost:5432/postgres";
 
+function databaseUrlWithName(adminConnectionString: string, dbName: string): string {
+  const parsed = new URL(adminConnectionString);
+  parsed.pathname = `/${dbName}`;
+  return parsed.toString();
+}
+
 export type IntegrationTestContext = {
   databaseUrl: string;
   dbName: string;
@@ -25,6 +31,10 @@ export type IntegrationTestContext = {
 export async function createIntegrationTestContext(): Promise<IntegrationTestContext> {
   const dbName = `rag_why_test_${randomUUID().replace(/-/g, "")}`;
   const adminPool = new pg.Pool({ connectionString: ADMIN_DATABASE_URL });
+  adminPool.on("error", () => {
+    // Test admin pool: ignore late disconnect errors during teardown.
+  });
+
   try {
     await adminPool.query(`CREATE DATABASE "${dbName}"`);
   } catch (error) {
@@ -32,10 +42,14 @@ export async function createIntegrationTestContext(): Promise<IntegrationTestCon
     throw error;
   }
 
-  const databaseUrl = `postgresql://postgres:postgres@localhost:5432/${dbName}`;
+  const databaseUrl = databaseUrlWithName(ADMIN_DATABASE_URL, dbName);
   await runMigrations(databaseUrl);
 
   const pool = createPool(databaseUrl);
+  pool.on("error", () => {
+    // Test app pool: ignore late socket errors after pool.end() during teardown.
+  });
+
   const db = createDb(pool);
   const appEnv = loadEnv({
     NODE_ENV: "test",
@@ -56,7 +70,14 @@ export async function createIntegrationTestContext(): Promise<IntegrationTestCon
     appEnv,
     dispose: async () => {
       await pool.end();
-      await adminPool.query(`DROP DATABASE "${dbName}" WITH (FORCE)`);
+      await adminPool.query(
+        `SELECT pg_terminate_backend(pid)
+         FROM pg_stat_activity
+         WHERE datname = $1
+           AND pid <> pg_backend_pid()`,
+        [dbName],
+      );
+      await adminPool.query(`DROP DATABASE "${dbName}"`);
       await adminPool.end();
     },
   };

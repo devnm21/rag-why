@@ -1,12 +1,7 @@
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import dotenv from "dotenv";
 import { z } from "zod";
+import { loadRootEnvUnlessTest } from "./load-root-env.js";
 
-const currentDir = path.dirname(fileURLToPath(import.meta.url));
-if (process.env.VITEST !== "true" && process.env.NODE_ENV !== "test") {
-  dotenv.config({ path: path.resolve(currentDir, "../../../../.env") });
-}
+loadRootEnvUnlessTest();
 
 const isProduction = process.env.NODE_ENV === "production";
 

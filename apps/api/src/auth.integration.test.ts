@@ -27,6 +27,19 @@ async function signUp(agent: request.Agent, email: string, password = "password1
   expect(res.status).toBeLessThan(300);
 }
 
+function sessionCookieValue(setCookieHeader: string[] | string | undefined): string {
+  const headers = Array.isArray(setCookieHeader)
+    ? setCookieHeader
+    : setCookieHeader
+      ? [setCookieHeader]
+      : [];
+  const sessionPair = headers
+    .map((header) => header.split(";")[0]?.trim())
+    .find((pair) => pair?.includes("session_token=") || pair?.includes("better-auth.session_token="));
+  expect(sessionPair).toBeTruthy();
+  return sessionPair ?? "";
+}
+
 describe("Better Auth integration", () => {
   it("GET /api/health stays public", async () => {
     const res = await request(ctx.app).get("/api/health");
@@ -93,7 +106,7 @@ describe("Better Auth integration", () => {
     expect(malformed.status).toBe(404);
     expect(malformed.body.error.code).toBe("NOT_FOUND");
 
-    const staleCookie = Array.isArray(setCookieA) ? setCookieA.join(";") : String(setCookieA ?? "");
+    const staleCookie = sessionCookieValue(setCookieA);
     const signOut = await agentA.post("/api/auth/sign-out").set("Origin", TEST_ORIGIN);
     expect(signOut.status).toBeLessThan(300);
 
@@ -103,6 +116,24 @@ describe("Better Auth integration", () => {
       .set("Cookie", staleCookie)
       .set("Origin", TEST_ORIGIN);
     expect(invalid.body?.session).toBeFalsy();
+
+    const protectedAfterSignOut = await staleAgent
+      .get(`/api/test/documents/${docId}`)
+      .set("Cookie", staleCookie)
+      .set("Origin", TEST_ORIGIN);
+    expect(protectedAfterSignOut.status).toBe(401);
+    expect(protectedAfterSignOut.body.error.code).toBe("UNAUTHORIZED");
+
+    const wrongPasswordAgent = request.agent(ctx.app);
+    const wrongPassword = await wrongPasswordAgent
+      .post("/api/auth/sign-in/email")
+      .set("Origin", TEST_ORIGIN)
+      .send({ email: emailA, password: "not-the-right-password" });
+    expect(wrongPassword.status).toBeGreaterThanOrEqual(400);
+    const noSessionWrongPassword = await wrongPasswordAgent
+      .get("/api/auth/get-session")
+      .set("Origin", TEST_ORIGIN);
+    expect(noSessionWrongPassword.body?.session).toBeFalsy();
 
     const agentASignIn = request.agent(ctx.app);
     const signIn = await agentASignIn

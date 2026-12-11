@@ -8,6 +8,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   customType,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -36,6 +37,30 @@ export const ingestStageEnum = pgEnum("ingest_stage", INGEST_STAGES);
 export const answerStatusEnum = pgEnum("answer_status", ANSWER_STATUSES);
 export const extractionSourceEnum = pgEnum("extraction_source", EXTRACTION_SOURCES);
 
+export const documentVersions = pgTable("document_versions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  documentId: uuid("document_id").notNull(),
+  userId: text("user_id").notNull(),
+  versionNumber: integer("version_number").notNull(),
+  status: documentVersionStatusEnum("status").notNull().default("queued"),
+  ingestStage: ingestStageEnum("ingest_stage").notNull().default("queued"),
+  blobPath: text("blob_path"),
+  sizeBytes: integer("size_bytes"),
+  mimeType: text("mime_type"),
+  sha256: text("sha256"),
+  pageCount: integer("page_count"),
+  processedPages: integer("processed_pages").notNull().default(0),
+  failureMessage: text("failure_message"),
+  retryable: boolean("retryable"),
+  summary: text("summary"),
+  docType: text("doc_type"),
+  statedEffectiveDate: text("stated_effective_date"),
+  starterQuestions: jsonb("starter_questions"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+});
+
 export const documents = pgTable(
   "documents",
   {
@@ -49,44 +74,30 @@ export const documents = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [unique("documents_id_user_id_unique").on(table.id, table.userId)],
-);
-
-export const documentVersions = pgTable(
-  "document_versions",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    documentId: uuid("document_id").notNull(),
-    userId: text("user_id").notNull(),
-    versionNumber: integer("version_number").notNull(),
-    status: documentVersionStatusEnum("status").notNull().default("queued"),
-    ingestStage: ingestStageEnum("ingest_stage").notNull().default("queued"),
-    blobPath: text("blob_path"),
-    sizeBytes: integer("size_bytes"),
-    mimeType: text("mime_type"),
-    sha256: text("sha256"),
-    pageCount: integer("page_count"),
-    processedPages: integer("processed_pages").notNull().default(0),
-    failureMessage: text("failure_message"),
-    retryable: boolean("retryable"),
-    summary: text("summary"),
-    docType: text("doc_type"),
-    statedEffectiveDate: text("stated_effective_date"),
-    starterQuestions: jsonb("starter_questions"),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-    completedAt: timestamp("completed_at", { withTimezone: true }),
-  },
   (table) => [
-    unique("document_versions_id_document_user_unique").on(
-      table.id,
-      table.documentId,
-      table.userId,
-    ),
-    unique("document_versions_document_version_unique").on(table.documentId, table.versionNumber),
-    index("document_versions_user_document_idx").on(table.userId, table.documentId),
+    unique("documents_id_user_id_unique").on(table.id, table.userId),
+    foreignKey({
+      name: "documents_active_version_fk",
+      columns: [table.activeVersionId, table.id, table.userId],
+      foreignColumns: [documentVersions.id, documentVersions.documentId, documentVersions.userId],
+    }).onDelete("no action"),
   ],
 );
+
+const drizzleExtraConfigBuilder = Symbol.for("drizzle:ExtraConfigBuilder");
+
+(documentVersions as unknown as Record<symbol, unknown>)[drizzleExtraConfigBuilder] = (
+  table: typeof documentVersions._.columns,
+) => [
+  unique("document_versions_id_document_user_unique").on(table.id, table.documentId, table.userId),
+  unique("document_versions_document_version_unique").on(table.documentId, table.versionNumber),
+  index("document_versions_user_document_idx").on(table.userId, table.documentId),
+  foreignKey({
+    name: "document_versions_document_user_fk",
+    columns: [table.documentId, table.userId],
+    foreignColumns: [documents.id, documents.userId],
+  }).onDelete("cascade"),
+];
 
 export const documentChunks = pgTable(
   "document_chunks",
@@ -112,6 +123,11 @@ export const documentChunks = pgTable(
       table.embedding.op("vector_cosine_ops"),
     ),
     index("document_chunks_content_gin_idx").using("gin", table.content),
+    foreignKey({
+      name: "document_chunks_version_document_user_fk",
+      columns: [table.versionId, table.documentId, table.userId],
+      foreignColumns: [documentVersions.id, documentVersions.documentId, documentVersions.userId],
+    }).onDelete("cascade"),
   ],
 );
 
@@ -129,17 +145,27 @@ export const conversations = pgTable(
   (table) => [unique("conversations_id_user_id_unique").on(table.id, table.userId)],
 );
 
-export const messages = pgTable("messages", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  conversationId: uuid("conversation_id").notNull(),
-  userId: text("user_id").notNull(),
-  role: text("role").notNull(),
-  content: text("content").notNull(),
-  citations: jsonb("citations"),
-  answerStatus: answerStatusEnum("answer_status"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const messages = pgTable(
+  "messages",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    conversationId: uuid("conversation_id").notNull(),
+    userId: text("user_id").notNull(),
+    role: text("role").notNull(),
+    content: text("content").notNull(),
+    citations: jsonb("citations"),
+    answerStatus: answerStatusEnum("answer_status"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: "messages_conversation_user_fk",
+      columns: [table.conversationId, table.userId],
+      foreignColumns: [conversations.id, conversations.userId],
+    }).onDelete("cascade"),
+  ],
+);
 
 export const blobDeletionJobs = pgTable("blob_deletion_jobs", {
   id: uuid("id").defaultRandom().primaryKey(),
