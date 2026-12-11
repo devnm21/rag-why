@@ -48,8 +48,10 @@ Update this file after every meaningful implementation change.
 
 - **Unit 08 Azure package**: The Bicep template, migration-gated deployment script, and runbook passed offline compilation, lint, and policy checks. Read-only inventory confirmed Container Apps is registered, the three model deployments exist, and the subscription has no container registry. Image publishing and live provisioning follow the complete application smoke test.
 
+- **Unit 04 hybrid retrieval**: PostgreSQL owner-scoped ready-view retrieval performs dense cosine and English FTS recall in one repeatable-read transaction. Tests verify version isolation, quoted CSV and authentic continuation headers, exact fallback for scopes up to 64 chunks, and HNSW plan selection on a 3,000-chunk fixture. Candidate evidence quotes come only from stored source excerpts.
+
 ## In Progress
-- Unit 04 owner-scoped retrieval, answer SSE, and verification.
+- Unit 04 answer runtime, SSE, and eval CLI.
 - Unit 07 workspace and conversation wiring, including the Source Inspector browser check.
 - **Unit 08** — local Docker packaging done in sibling worktree; **Azure Bicep package** (`deploy/azure/`) authored and **locally checked** (`bash deploy/azure/check.sh` exit 0) in worktree `t3-06b7bbd0` / branch `t3/azure-deployment-package`. **Not deployed**; Unit 08 not fully closed.
 
@@ -78,6 +80,8 @@ Update this file after every meaningful implementation change.
 - **Unit 01 additions**: `active_document_chunks` view filters `documents.active_version_id` + `document_versions.status = 'ready'`. `documents.active_version_id` composite FK uses `ON DELETE NO ACTION` so active versions cannot be deleted until deactivated. Better Auth `session.cookieCache.enabled = false` for immediate sign-out. `BETTER_AUTH_*` + `NEXT_PUBLIC_APP_URL` env validation with dev-only localhost defaults.
 
 ## Caught AI Mistakes
+
+- **Unit 04 table evidence**: Physical-line and comma splitting confused quoted CSV cells, and loose pipe parsing could accept a body row as a header. Logical CSV records and strict Markdown separators now preserve cell boundaries. A continuation needs a verified header from the same version.
 
 - **Unit 04 retry fencing**: The first store could reopen an older interrupted turn while a newer turn was running. Retry now checks the latest turn under the conversation lock before reopening its slot. Review also reconciled the message role constraint with the Drizzle schema.
 
