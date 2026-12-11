@@ -77,6 +77,8 @@ export const documentVersions = pgTable(
       .notNull()
       .defaultNow(),
     ingestDispatchAttempts: integer("ingest_dispatch_attempts").notNull().default(0),
+    ingestClaimAttempts: integer("ingest_claim_attempts").notNull().default(0),
+    leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
   },
   (table) => [
     unique("document_versions_id_document_user_unique").on(
@@ -136,6 +138,7 @@ export const documentChunks = pgTable(
     documentId: uuid("document_id").notNull(),
     userId: text("user_id").notNull(),
     text: text("text").notNull(),
+    sourceExcerpt: text("source_excerpt"),
     extractionSource: extractionSourceEnum("extraction_source").notNull(),
     sourceLocation: jsonb("source_location").notNull(),
     embedding: vector("embedding", { dimensions: 1536 }),
@@ -223,6 +226,7 @@ export const activeDocumentChunks = pgView("active_document_chunks", {
   documentId: uuid("document_id"),
   userId: text("user_id"),
   text: text("text"),
+  sourceExcerpt: text("source_excerpt"),
   extractionSource: extractionSourceEnum("extraction_source"),
   sourceLocation: jsonb("source_location"),
   embedding: vector("embedding", { dimensions: 1536 }),
@@ -236,6 +240,7 @@ export const activeDocumentChunks = pgView("active_document_chunks", {
     dc.document_id,
     dc.user_id,
     dc.text,
+    dc.source_excerpt,
     dc.extraction_source,
     dc.source_location,
     dc.embedding,

@@ -30,6 +30,7 @@ export type IntegrationTestContext = {
   appEnv: AppEnv;
   storage: StorageServices;
   ingestQueueName: string;
+  ingestPoisonQueueName: string;
   blobDeleteQueueName: string;
   containerName: string;
   dispose: () => Promise<void>;
@@ -47,6 +48,7 @@ export async function createIntegrationTestContext(
   const dbName = `rag_why_test_${suffix}`;
   const containerName = `documents-test-${suffix}`;
   const ingestQueueName = `document-ingest-test-${suffix}`;
+  const ingestPoisonQueueName = `document-ingest-poison-test-${suffix}`;
   const blobDeleteQueueName = `blob-delete-test-${suffix}`;
   let disposing = false;
 
@@ -87,6 +89,7 @@ export async function createIntegrationTestContext(
     AZURE_STORAGE_CONNECTION_STRING: connectionString,
     AZURE_STORAGE_CONTAINER_NAME: containerName,
     AZURE_INGEST_QUEUE_NAME: ingestQueueName,
+    AZURE_INGEST_POISON_QUEUE_NAME: ingestPoisonQueueName,
     AZURE_BLOB_DELETE_QUEUE_NAME: blobDeleteQueueName,
     ...options.envOverrides,
   };
@@ -95,6 +98,7 @@ export async function createIntegrationTestContext(
   const storage = createStorageServices(appEnv, options.storageOverrides);
   await storage.blobs.ensureContainer();
   await storage.ingestQueue.ensureQueue();
+  await storage.ingestPoisonQueue.ensureQueue();
   await storage.blobDeleteQueue.ensureQueue();
 
   const auth = createAuth(db, appEnv);
@@ -116,6 +120,7 @@ export async function createIntegrationTestContext(
     appEnv,
     storage,
     ingestQueueName,
+    ingestPoisonQueueName,
     blobDeleteQueueName,
     containerName,
     dispose: async () => {
@@ -124,8 +129,10 @@ export async function createIntegrationTestContext(
       const service = BlobServiceClient.fromConnectionString(connectionString);
       await service.getContainerClient(containerName).deleteIfExists().catch(() => undefined);
       const ingestClient = new QueueClient(connectionString, ingestQueueName);
+      const poisonClient = new QueueClient(connectionString, ingestPoisonQueueName);
       const deleteClient = new QueueClient(connectionString, blobDeleteQueueName);
       await ingestClient.deleteIfExists().catch(() => undefined);
+      await poisonClient.deleteIfExists().catch(() => undefined);
       await deleteClient.deleteIfExists().catch(() => undefined);
       await adminPool.query(
         `SELECT pg_terminate_backend(pid)

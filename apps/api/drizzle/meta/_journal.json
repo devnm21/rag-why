@@ -15,6 +15,13 @@
       "when": 1797019564968,
       "tag": "0001_document_vault",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797022527369,
+      "tag": "0002_ingest_worker",
+      "breakpoints": true
     }
   ]
 }

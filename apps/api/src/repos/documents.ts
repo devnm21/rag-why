@@ -271,6 +271,8 @@ export async function retryFailedVersion(
       failureMessage: null,
       retryable: null,
       processedPages: 0,
+      ingestClaimAttempts: 0,
+      leaseExpiresAt: null,
       updatedAt: sql`now()`,
     })
     .where(
