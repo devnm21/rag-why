@@ -59,6 +59,7 @@ export const documentVersions = pgTable(
     sizeBytes: integer("size_bytes"),
     mimeType: text("mime_type"),
     sha256: text("sha256"),
+    originalFilename: text("original_filename").notNull().default(""),
     pageCount: integer("page_count"),
     processedPages: integer("processed_pages").notNull().default(0),
     failureMessage: text("failure_message"),

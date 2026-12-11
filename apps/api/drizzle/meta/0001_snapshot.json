@@ -1,6 +1,6 @@
 {
-  "id": "32dd9409-38ea-4527-9777-be4b2eb5feca",
-  "prevId": "608fafea-957e-49a4-8cc2-7216c5a00a1a",
+  "id": "383d0367-8485-48e9-88bc-479dd105ba5f",
+  "prevId": "32dd9409-38ea-4527-9777-be4b2eb5feca",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -716,6 +716,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "original_filename": {
+          "name": "original_filename",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
         },
         "page_count": {
           "name": "page_count",

@@ -42,6 +42,7 @@ export const DocumentVersionSummarySchema = z.object({
   ingestStage: IngestStageSchema,
   sizeBytes: z.number().int().nonnegative(),
   mimeType: z.string(),
+  originalFilename: z.string(),
   pageCount: z.number().int().positive().nullable(),
   failure: z
     .object({
