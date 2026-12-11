@@ -5,9 +5,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { documentVersions } from "./db/domain-schema.js";
 import { runDispatchRecovery } from "./documents/dispatch.js";
 import {
+  assertNoForbiddenSummaryKeys,
   assertResponseHasNoInternalUploadFields,
   authedAgent,
   drainIngestRaw,
+  markVersionReady,
   uploadNew,
 } from "./test/documents-helpers.js";
 import { minimalPdfBuffer } from "./test/pdf-fixtures.js";
@@ -73,10 +75,54 @@ describe("document uploads", () => {
 
   it("returns 404 for invalid document UUID", async () => {
     const agent = await authedAgent(ctx);
-    const res = await agent
-      .get("/api/documents/not-a-uuid")
-      .set("Origin", TEST_ORIGIN);
-    expect(res.status).toBe(404);
+    const getBad = await agent.get("/api/documents/not-a-uuid").set("Origin", TEST_ORIGIN);
+    expect(getBad.status).toBe(404);
+    expect(getBad.body.error.code).toBe("NOT_FOUND");
+    const delBad = await agent.delete("/api/documents/not-a-uuid").set("Origin", TEST_ORIGIN);
+    expect(delBad.status).toBe(404);
+    expect(delBad.body.error.code).toBe("NOT_FOUND");
+  });
+
+  it("returns document summaries on list and detail", async () => {
+    const agent = await authedAgent(ctx);
+    const upload = await uploadNew(agent, "summary.pdf", minimalPdfBuffer("sum"));
+    expect(upload.status).toBe(202);
+    const docId = upload.body.document.id as string;
+    const versionId = upload.body.document.latestVersion.id as string;
+
+    const list = await agent.get("/api/documents").set("Origin", TEST_ORIGIN);
+    expect(list.status).toBe(200);
+    const listed = list.body.documents.find((d: { id: string }) => d.id === docId);
+    expect(listed).toBeTruthy();
+    expect(listed.activeVersion).toBeNull();
+    expect(listed.latestVersion?.id).toBe(versionId);
+    expect(listed.latestVersion?.status).toBe("queued");
+    expect(listed.brief).toBeNull();
+    assertNoForbiddenSummaryKeys(list.body);
+
+    const detail = await agent.get(`/api/documents/${docId}`).set("Origin", TEST_ORIGIN);
+    expect(detail.status).toBe(200);
+    expect(detail.body.document.id).toBe(docId);
+    expect(detail.body.document.activeVersion).toBeNull();
+    expect(detail.body.document.latestVersion?.status).toBe("queued");
+    expect(detail.body.document.brief).toBeNull();
+    assertNoForbiddenSummaryKeys(detail.body);
+
+    await markVersionReady(ctx, docId, versionId, true, {
+      summary: "A short policy summary.",
+      docType: "policy",
+      starterQuestions: ["What changed?", "Who is covered?"],
+    });
+    const ready = await agent.get(`/api/documents/${docId}`).set("Origin", TEST_ORIGIN);
+    expect(ready.body.document.activeVersion?.status).toBe("ready");
+    expect(ready.body.document.latestVersion?.status).toBe("ready");
+    expect(ready.body.document.brief).toEqual({
+      summary: "A short policy summary.",
+      docType: "policy",
+      statedEffectiveDate: null,
+      starterQuestions: ["What changed?", "Who is covered?"],
+    });
+    assertNoForbiddenSummaryKeys(ready.body);
   });
 
   it("accepts md/txt/csv with null page counts", async () => {

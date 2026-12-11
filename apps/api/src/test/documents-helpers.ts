@@ -34,10 +34,28 @@ export async function drainIngestRaw(ctx: IntegrationTestContext) {
   return parsed;
 }
 
+const FORBIDDEN_SUMMARY_KEYS = [
+  "blobPath",
+  "sha256",
+  "ingestGeneration",
+  "ingest_generation",
+  "generation",
+  "lockedUntil",
+  "locked_until",
+  "lease",
+  "ingestDispatchedAt",
+  "ingest_dispatch_attempts",
+  "ingestDispatchAttempts",
+] as const;
+
 export function assertResponseHasNoInternalUploadFields(body: unknown): void {
   const text = JSON.stringify(body);
   expect(text).not.toMatch(/blobPath|blob_path|"sha256"/i);
   expect(text).not.toMatch(/ingestGeneration|ingest_generation/i);
+  assertNoForbiddenSummaryKeys(body);
+}
+
+export function assertNoForbiddenSummaryKeys(body: unknown): void {
   if (body && typeof body === "object") {
     const visit = (value: unknown) => {
       if (!value || typeof value !== "object") {
@@ -48,7 +66,7 @@ export function assertResponseHasNoInternalUploadFields(body: unknown): void {
         return;
       }
       for (const key of Object.keys(value as Record<string, unknown>)) {
-        expect(["blobPath", "sha256", "ingestGeneration", "generation"]).not.toContain(key);
+        expect(FORBIDDEN_SUMMARY_KEYS as readonly string[]).not.toContain(key);
         visit((value as Record<string, unknown>)[key]);
       }
     };
@@ -56,15 +74,33 @@ export function assertResponseHasNoInternalUploadFields(body: unknown): void {
   }
 }
 
+export type MarkVersionReadyBrief = {
+  summary: string;
+  docType: string;
+  starterQuestions: string[];
+};
+
 export async function markVersionReady(
   ctx: IntegrationTestContext,
   documentId: string,
   versionId: string,
   setActive: boolean,
+  brief?: MarkVersionReadyBrief,
 ): Promise<void> {
   await ctx.db
     .update(documentVersions)
-    .set({ status: "ready", ingestStage: "ready", completedAt: new Date() })
+    .set({
+      status: "ready",
+      ingestStage: "ready",
+      completedAt: new Date(),
+      ...(brief
+        ? {
+            summary: brief.summary,
+            docType: brief.docType,
+            starterQuestions: brief.starterQuestions,
+          }
+        : {}),
+    })
     .where(eq(documentVersions.id, versionId));
   if (setActive) {
     await ctx.db

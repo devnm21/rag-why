@@ -37,6 +37,22 @@ describe("document file endpoint", () => {
     expect(partial.headers["content-range"]).toMatch(/^bytes 0-4\//);
     expect(partial.body.slice(0, 5).toString("utf8")).toBe("%PDF-");
 
+    const suffix = await agent
+      .get(`/api/documents/${docId}/versions/${verId}/file`)
+      .set("Range", `bytes=-5`);
+    expect(suffix.status).toBe(206);
+    const lastFive = body.subarray(body.length - 5);
+    expect(suffix.headers["content-range"]).toBe(`bytes ${body.length - 5}-${body.length - 1}/${body.length}`);
+    expect(Buffer.from(suffix.body).equals(lastFive)).toBe(true);
+
+    const open = await agent
+      .get(`/api/documents/${docId}/versions/${verId}/file`)
+      .set("Range", "bytes=5-");
+    expect(open.status).toBe(206);
+    expect(open.headers["content-range"]).toBe(`bytes 5-${body.length - 1}/${body.length}`);
+    expect(open.body.length).toBe(body.length - 5);
+    expect(Buffer.from(open.body).equals(body.subarray(5))).toBe(true);
+
     const multi = await agent
       .get(`/api/documents/${docId}/versions/${verId}/file`)
       .set("Range", "bytes=0-1,2-3");
@@ -54,15 +70,35 @@ describe("document file endpoint", () => {
     expect(head.body).toEqual({});
   });
 
-  it("returns 404 for foreign or wrong-parent access", async () => {
-    const owner = await authedAgent(ctx);
-    const up = await uploadNew(owner, "secret.pdf", minimalPdfBuffer("secret"));
-    const docId = up.body.document.id;
-    const verId = up.body.document.latestVersion.id;
-    const other = await authedAgent(ctx);
-    expect((await other.get(`/api/documents/${docId}/versions/${verId}/file`)).status).toBe(404);
-    expect(
-      (await other.get(`/api/documents/${docId}/versions/${randomUUID()}/file`)).status,
-    ).toBe(404);
+  it("returns 404 for foreign or wrong-parent access without opening blobs", async () => {
+    const spyCtx = await createIntegrationTestContext();
+    const realBlobs = spyCtx.storage.blobs;
+    let openRangeCalls = 0;
+    spyCtx.storage.blobs = {
+      ...realBlobs,
+      async openRange(blobPath, start, count) {
+        openRangeCalls += 1;
+        return realBlobs.openRange(blobPath, start, count);
+      },
+    };
+    try {
+      const owner = await authedAgent(spyCtx);
+      const up = await uploadNew(owner, "secret.pdf", minimalPdfBuffer("secret"));
+      const docId = up.body.document.id;
+      const verId = up.body.document.latestVersion.id;
+      const other = await authedAgent(spyCtx);
+      openRangeCalls = 0;
+      expect((await other.get(`/api/documents/${docId}/versions/${verId}/file`)).status).toBe(404);
+      expect(openRangeCalls).toBe(0);
+      expect(
+        (await other.get(`/api/documents/${docId}/versions/${randomUUID()}/file`)).status,
+      ).toBe(404);
+      expect(openRangeCalls).toBe(0);
+      const ok = await owner.get(`/api/documents/${docId}/versions/${verId}/file`);
+      expect(ok.status).toBe(200);
+      expect(openRangeCalls).toBe(1);
+    } finally {
+      await spyCtx.dispose();
+    }
   });
 });
