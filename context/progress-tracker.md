@@ -9,6 +9,8 @@ Update this file after every meaningful implementation change.
 - **Unit 03 extraction slice landed** — `extractAndChunk` for PDF, Markdown, text, and CSV. Queue claim, persistence, embeddings, briefs, and `worker.ts` are still unbuilt.
 - **Unit 02 vault API merged from `4d007d8`** — Replacement-only upload, auth, tenant vault, async blob purge, and locked citation scrub on delete are in this tree (citation-scrub lock follow-up landed on this branch). Combined install keeps `pdfjs-dist` `4.10.38` and `@napi-rs/canvas` `0.1.65` for extraction and adds Unit 02 Azure/busboy dependencies.
 
+- **Unit 07 inspector presenter integrated** — Exact citation identity, lazy PDF preview, safe quote highlights, and source status. Mounting and the conversation flow follow the Unit 04 API.
+
 ## Current Goal
 
 - Finish the ingestion worker, grounded chat API, and Source Inspector.
@@ -33,7 +35,7 @@ Update this file after every meaningful implementation change.
 ## In Progress
 - Unit 03 worker integration (queue claim, persistence, embeddings, briefs, and worker entrypoint).
 - Unit 04 retrieval ranking and evidence checks.
-- Unit 07 Source Inspector.
+- Unit 07 workspace and conversation wiring, including the Source Inspector browser check.
 
 ## Next Up
 
@@ -61,6 +63,8 @@ Update this file after every meaningful implementation change.
 - **Unit 01 additions**: `active_document_chunks` view filters `documents.active_version_id` + `document_versions.status = 'ready'`. `documents.active_version_id` composite FK uses `ON DELETE NO ACTION` so active versions cannot be deleted until deactivated. Better Auth `session.cookieCache.enabled = false` for immediate sign-out. `BETTER_AUTH_*` + `NEXT_PUBLIC_APP_URL` env validation with dev-only localhost defaults.
 
 ## Caught AI Mistakes
+
+- **Unit 07 quote highlight**: The first PDF preview estimated rectangles from character counts. It now uses the text item's own geometry only when the unique quote match covers the whole item.
 
 - **Unit 06 replacement progress**: An upload row showed Ready whenever its document's active version was ready. Tracking the accepted version ID makes a pending or failed v2 show its own state while v1 stays askable. Retried rows continue polling their accepted version.
 
