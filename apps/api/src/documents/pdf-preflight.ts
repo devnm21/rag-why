@@ -38,6 +38,7 @@ export async function preflightPdf(tempPath: string, appEnv: AppEnv): Promise<nu
   }
 
   const pdfjs = await loadPdfJs();
+  let loadingTask: ReturnType<PdfJsModule["getDocument"]> | null = null;
   const transport = new pdfjs.PDFDataRangeTransport(fileSize, new Uint8Array());
   transport.requestDataRange = (begin: number, end: number) => {
     void readRange(handle, begin, end)
@@ -45,12 +46,22 @@ export async function preflightPdf(tempPath: string, appEnv: AppEnv): Promise<nu
         transport.onDataRange(begin, bytes);
       })
       .catch((error: unknown) => {
+        // A range read failure must tear down the loading task; otherwise pdfjs waits forever.
+        loadingTask?.destroy();
         const message = error instanceof Error ? error.message : String(error);
         console.error("[pdf-preflight] range read failed:", message);
       });
   };
 
-  let loadingTask: Awaited<ReturnType<PdfJsModule["getDocument"]>> | null = null;
+  let handleClosed = false;
+  const closeHandleOnce = async (): Promise<void> => {
+    if (handleClosed) {
+      return;
+    }
+    handleClosed = true;
+    await handle.close().catch(() => undefined);
+  };
+
   try {
     loadingTask = pdfjs.getDocument({
       range: transport,
@@ -60,7 +71,6 @@ export async function preflightPdf(tempPath: string, appEnv: AppEnv): Promise<nu
     const doc = await loadingTask.promise;
     const pageCount = doc.numPages;
     await doc.cleanup();
-    await handle.close();
 
     if (pageCount > appEnv.MAX_PAGES_PER_DOC) {
       throw new AppHttpError(422, "PAGE_LIMIT_EXCEEDED", "PDF exceeds page limit", {
@@ -70,7 +80,6 @@ export async function preflightPdf(tempPath: string, appEnv: AppEnv): Promise<nu
     return pageCount;
   } catch (error) {
     loadingTask?.destroy();
-    await handle.close().catch(() => undefined);
     if (error instanceof AppHttpError) {
       throw error;
     }
@@ -83,5 +92,8 @@ export async function preflightPdf(tempPath: string, appEnv: AppEnv): Promise<nu
       throw new AppHttpError(422, "PDF_PASSWORD_PROTECTED", "PDF is password protected");
     }
     throw new AppHttpError(422, "PDF_CORRUPT", "PDF could not be parsed");
+  } finally {
+    loadingTask?.destroy();
+    await closeHandleOnce();
   }
 }

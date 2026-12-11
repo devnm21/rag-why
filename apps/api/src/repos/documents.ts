@@ -273,7 +273,13 @@ export async function retryFailedVersion(
       processedPages: 0,
       updatedAt: sql`now()`,
     })
-    .where(eq(documentVersions.id, versionId))
+    .where(
+      and(
+        eq(documentVersions.id, versionId),
+        eq(documentVersions.userId, userId),
+        eq(documentVersions.documentId, documentId),
+      ),
+    )
     .returning();
   const updated = rows[0];
   if (!updated) {
