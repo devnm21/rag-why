@@ -18,37 +18,36 @@ COPY apps/api/drizzle ./apps/api/drizzle
 RUN pnpm install --frozen-lockfile
 RUN pnpm --filter @rag/shared build && pnpm --filter @rag/api build
 RUN cp -r apps/api/drizzle apps/api/dist/drizzle
-RUN pnpm prune --prod
 
 FROM base AS runtime
 WORKDIR /app
-
-COPY --from=build /app/package.json /app/pnpm-lock.yaml /app/pnpm-workspace.yaml ./
-COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/packages/shared/package.json ./packages/shared/package.json
-COPY --from=build /app/packages/shared/dist ./packages/shared/dist
-COPY --from=build /app/apps/api/package.json ./apps/api/package.json
-COPY --from=build /app/apps/api/dist ./apps/api/dist
-COPY --from=build /app/apps/api/node_modules ./apps/api/node_modules
-
 ENV NODE_ENV=production
-WORKDIR /app/apps/api
 
-RUN set -eux; \
-    apt-get update; \
-    apt-get install -y --no-install-recommends \
-      libfontconfig1 libcairo2 libpango-1.0-0 libjpeg62-turbo libgif7 librsvg2-2; \
-    CANVAS_NODE="$(find /app/node_modules -path '*@napi-rs/canvas*' -name '*.node' | head -n 1)"; \
-    if [ -n "$CANVAS_NODE" ]; then \
-      if ldd "$CANVAS_NODE" 2>/dev/null | grep -q 'not found'; then \
-        echo "canvas native module still has missing shared libraries after base install" >&2; \
-        ldd "$CANVAS_NODE" || true; \
-        exit 1; \
-      fi; \
-    fi; \
-    rm -rf /var/lib/apt/lists/*; \
-    mkdir -p /tmp/rag-scratch && chown node:node /tmp/rag-scratch
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+      libfontconfig1 libcairo2 libpango-1.0-0 libjpeg62-turbo libgif7 librsvg2-2 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY packages/shared/package.json ./packages/shared/
+COPY apps/api/package.json ./apps/api/
+COPY --from=build /app/packages/shared/dist ./packages/shared/dist
+COPY --from=build /app/apps/api/dist ./apps/api/dist
+
+RUN pnpm install --frozen-lockfile --prod \
+    && CANVAS_NODE="$(find node_modules -path '*@napi-rs/canvas*' -name '*.node' | head -n 1)" \
+    && test -n "$CANVAS_NODE" \
+    && if ldd "$CANVAS_NODE" | grep -q 'not found'; then \
+         echo "canvas native module is missing shared libraries" >&2; \
+         ldd "$CANVAS_NODE"; \
+         exit 1; \
+       fi \
+    && test -f apps/api/dist/drizzle/meta/_journal.json \
+    && mkdir -p /tmp/rag-scratch \
+    && chown node:node /tmp/rag-scratch
+
 ENV TMPDIR=/tmp/rag-scratch
-
+WORKDIR /app/apps/api
 USER node
 EXPOSE 4000
+CMD ["node", "dist/src/server.js"]

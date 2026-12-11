@@ -48,7 +48,7 @@
 ### Local Docker topology (Unit 08)
 
 - **Images**: `Dockerfile.web` (Next standalone, `API_INTERNAL_URL=http://api:4000` at build and runtime) and `Dockerfile.api` (Express + compiled worker/migrate/bootstrap commands).
-- **Compose order**: healthy `postgres` → one-shot `migrate` (`node dist/src/db/migrate.js`, SQL under `apps/api/dist/drizzle`) → healthy `azurite` → one-shot `bootstrap` (container + three queues) → `api` / workers → healthy `web` on loopback `:3000`.
+- **Compose order**: `migrate` waits for healthy `postgres`; `bootstrap` waits for healthy `azurite`. Those one-shots are independent. `api` and both workers start after both complete. `web` waits for a healthy `api`. Migrations run from `node dist/src/db/migrate.js` with SQL under `apps/api/dist/drizzle`. Default web publish is loopback `:3000`.
 - **Ingest worker** on current branch: stub exits `0`; **blob-delete worker** runs the real queue loop. API ingest dispatch and recovery unchanged.
 
 ## Auth and Access Model

@@ -40,6 +40,8 @@ Update this file after every meaningful implementation change.
 
 - **Unit 04 evidence and ranking slice**: Deterministic RRF with validated reranker order, eligible citation marker parsing, and a conservative release gate using exact excerpts and table evidence. Tests cover unsupported claims, wrong units and numbers, malformed status, and conflicts. The queries and chat transport follow.
 
+- **Unit 08 local packaging**: Two Node 22 images, standalone Next.js, compiled migrations, and an Azurite bootstrap are integrated. The packaging worktree passed a sign-in, upload, HEAD, and byte-range smoke on an isolated Compose stack. The combined checkout will verify the real ingest and purge workers.
+
 ## In Progress
 - Unit 04 owner-scoped retrieval, conversation persistence, and SSE/verification.
 - Unit 07 workspace and conversation wiring, including the Source Inspector browser check.

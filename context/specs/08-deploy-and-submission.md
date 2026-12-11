@@ -68,9 +68,9 @@ Inside the compose network, `DATABASE_URL` uses hostname **`postgres`**. Blob/qu
 
 ### Runtime hardening
 
-- Base image: `node:22.14.0-bookworm-slim`, pnpm `9.15.4`, frozen lockfile.
+- Base image: `node:22.14.0-bookworm-slim`, pnpm `9.15.4`, frozen lockfile. The API runtime runs `pnpm install --prod`. Direct devDependencies are omitted. `better-auth` optional peers recorded in the lockfile (`vitest`, `next`, and their tools) still install; dropping them would require a lockfile change, so they remain.
 - `NODE_ENV=production` on API-family services — auth env must be supplied by compose (no dev Zod defaults).
-- Local-only compose values: `BETTER_AUTH_SECRET` (dev fallback string), `BETTER_AUTH_URL` / `NEXT_PUBLIC_APP_URL` = `http://localhost:3000` for browser Origin checks against the published web origin.
+- Local-only compose values: `BETTER_AUTH_SECRET` (dev fallback string). `BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL` default to `http://localhost:3000` and follow `PUBLIC_APP_URL` when the published web port is not 3000, so Origin checks match the browser origin.
 - Process user: `node`. Upload scratch: `TMPDIR=/tmp/rag-scratch` on API (`tmpfs`, uid 1000, bounded size). Not a host bind mount.
 - Linux `@napi-rs/canvas` native binary plus `pdfjs-dist` `standard_fonts` via production `node_modules`. Debian runtime libs for canvas validated with `ldd` at image build.
 - No `.env` or secrets baked into image layers.

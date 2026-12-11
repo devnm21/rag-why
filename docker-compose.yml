@@ -9,8 +9,8 @@ x-api-env: &api-env
   PORT: 4000
   DATABASE_URL: postgresql://postgres:postgres@postgres:5432/rag_why
   BETTER_AUTH_SECRET: dev-only-better-auth-secret-at-least-32-chars!!
-  BETTER_AUTH_URL: http://localhost:3000
-  NEXT_PUBLIC_APP_URL: http://localhost:3000
+  BETTER_AUTH_URL: ${PUBLIC_APP_URL:-http://localhost:3000}
+  NEXT_PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:3000}
   AZURE_STORAGE_CONTAINER_NAME: documents
   AZURE_INGEST_QUEUE_NAME: document-ingest
   AZURE_INGEST_POISON_QUEUE_NAME: document-ingest-poison

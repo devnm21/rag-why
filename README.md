@@ -34,6 +34,7 @@ Services bind to **loopback** by default:
 Set environment variables before `docker compose up`:
 
 - `WEB_PORT`, `API_PORT`, `POSTGRES_PORT`, `AZURITE_BLOB_PORT`, `AZURITE_QUEUE_PORT`
+- `PUBLIC_APP_URL` — exact browser origin for auth and upload checks. Defaults to `http://localhost:3000`. Set it when `WEB_PORT` is not 3000.
 
 Example for a second stack alongside another Postgres on 5432:
 
@@ -44,6 +45,7 @@ export AZURITE_BLOB_PORT=11000
 export AZURITE_QUEUE_PORT=11001
 export WEB_PORT=3100
 export API_PORT=4100
+export PUBLIC_APP_URL=http://127.0.0.1:3100
 docker compose up --build
 ```
 
