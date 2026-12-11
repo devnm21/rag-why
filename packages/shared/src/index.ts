@@ -9,3 +9,5 @@ export const HealthResponseSchema = z.object({
   service: z.literal("rag-why-api"),
 });
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;
+
+export * from "./schemas.js";

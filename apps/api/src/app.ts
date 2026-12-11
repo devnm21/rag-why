@@ -1,16 +1,39 @@
 import type { HealthResponse } from "@rag/shared";
 import cors from "cors";
 import express, { type Express } from "express";
+import { toNodeHandler } from "better-auth/node";
+import { createAuth, type Auth } from "./auth/auth.js";
+import { env, type AppEnv } from "./config/env.js";
+import { db } from "./db/client.js";
+import type { Db } from "./db/index.js";
+import { errorMiddleware } from "./http/error-middleware.js";
+import { AppHttpError } from "./http/errors.js";
+import { createTestRoutes } from "./routes/test-routes.js";
 
-export function createApp(): Express {
+export type CreateAppOptions = {
+  db?: Db;
+  auth?: Auth;
+  env?: AppEnv;
+  enableTestRoutes?: boolean;
+};
+
+export function createApp(options: CreateAppOptions = {}): Express {
+  const appEnv = options.env ?? env;
+  const database = options.db ?? db;
+  const auth = options.auth ?? createAuth(database, appEnv);
   const app = express();
 
   app.use(
     cors({
-      origin: process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
+      origin: appEnv.NEXT_PUBLIC_APP_URL,
       credentials: true,
+      methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+      allowedHeaders: ["Content-Type", "Authorization", "Cookie"],
     }),
   );
+
+  app.all("/api/auth/*splat", toNodeHandler(auth));
+
   app.use(express.json({ limit: "1mb" }));
 
   app.get("/api/health", (_req, res) => {
@@ -20,6 +43,16 @@ export function createApp(): Express {
     };
     res.status(200).json(body);
   });
+
+  if (options.enableTestRoutes) {
+    app.use("/api/test", createTestRoutes(database, auth));
+  }
+
+  app.use((_req, _res, next) => {
+    next(new AppHttpError(404, "NOT_FOUND", "Route not found"));
+  });
+
+  app.use(errorMiddleware);
 
   return app;
 }

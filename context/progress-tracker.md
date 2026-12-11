@@ -4,11 +4,11 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-- Phase 0 Complete: Context, Boilerplate, Azure Primitives, Penpot `12 · Revised Handoff` & 8-Unit Build Plan Approved (Paused before Unit 01)
+- **Unit 01 complete** — Shared contracts, pgvector schema, Better Auth foundation, tenant-scoped repos, and integration tests.
 
 ## Current Goal
 
-- Unit 01 design captured in `context/specs/01-db-and-better-auth.md` for review before implementation.
+- **Unit 02**: Document Vault, Versioning, `Make active` Rollback & Hard Delete API (`02-document-vault-api.md`).
 
 ## Completed
 
@@ -17,14 +17,14 @@ Update this file after every meaningful implementation change.
 - Scaffolded clean monorepo boilerplate (`pnpm-workspace.yaml`, `docker-compose.yml`, `packages/shared`, `apps/api` Express + worker entrypoints, `apps/web` Next.js + Tailwind + `ui-context.md` CSS variables).
 - Created full Penpot design set for ViralLens Document Chat via Penpot MCP (local server, session `3cpjflprpj`): token set `rag-why` (26 color/radius tokens from `ui-context.md`) + 9 boards across 8 pages — Tokens/Components, Auth, Workspace empty vault, Orientation (Document Briefs), Grounded chat w/ citations+table, Trust States (abstained/conflict/processing/failed/superseded), Source Inspector, Upload replace-as-v2 modal + version history, Mobile chat + inspector sheet. Rebuildable scripts + PNG exports in `design/penpot/` (`README.md` documents the flow and Plugin API gotchas). Geist is not bundled in Penpot, so Inter + IBM Plex Mono are used (spec fallbacks). Follow-up variants added: `08 · Dark Mode` (4 boards), `09 · Tablet` (rail portrait, inspector overlay, landscape), `10 · Processing & Empty States` (ingest pipeline detail, no-docs-in-scope, brief-generation skeletons), and `11 · Prototype Flow` (SVG-copy boards wired with 17 hotspot click interactions: Auth→Orientation→Chat→Inspector, inspector ×→back, upload Replace→Chat / Keep→Orientation).
 - Applied 2026-12-12 design-review revisions: new Penpot page `12 · Revised Handoff` (9 boards: signup+credential-error auth, first-upload with limits beside chooser + plain-language data handling, simple per-file Preparing/mixed-batch outcomes, Document briefs with search + New chat + scope-beside-composer, chat with per-turn scope line + citation on the table + streaming/interrupted-retry/abstained/conflict-both-sources states, version-activation own surface with Make active, deletion confirmation stating historical-chat effect + Source-deleted state, inspector with filename+version+location/Open source/preview-failure fallback/MD-TXT-CSV locations, 320px mobile with keyboard + table scroll region) and prototype v2 on page 11 (signup→upload→Preparing→briefs→chat→table citation→inspector→back, 15 hotspot interactions, upload branch). Contracts + AA token corrections (light muted `#78766F` 4.24:1 → `#625F55`; dark accent split fill `#35619E` / text `#7FA6D9`) recorded in `context/ui-context.md` (§ Contrast Corrections, § Interaction Contracts). Pages 01–10 kept as reference; page 12 + prototype v2 are the handoff source of truth.
+- **Unit 01 (2026-12-12)**: `packages/shared` Zod contracts (`DocumentVersionStatus`, `IngestStage`, `AnswerStatus`, `ExtractionSource`, `SourceLocation` w/ union-level range refine, `CitationSnapshot`, `ApiErrorEnvelope`, `ChatTurnScope`) + schema unit tests. `apps/api` Drizzle schema + tracked migration (`vector` extension first, Better Auth `user`/`session`/`account`/`verification`, domain tables, composite ownership FKs, `active_version_id` `ON DELETE NO ACTION`, HNSW/GIN/B-tree indexes, `active_document_chunks` view + `pgView`). Better Auth Express mount (`/api/auth/*splat` before JSON), credentialed CORS to `NEXT_PUBLIC_APP_URL`, `session.cookieCache` disabled, `requireAuth`, `ApiErrorEnvelope` errors, test-only `/api/test/documents/:id`, `repos/documents` tenant lookup. Vitest integration tests use disposable `rag_why_test_*` databases (never `rag_why`). Verified `pnpm typecheck`, `pnpm test`, `pnpm build`, and double `db:migrate` idempotency.
 
 ## In Progress
 
-- None — paused at clean boilerplate until instructed to start implementation.
+- None.
 
 ## Next Up
 
-- **Unit 01**: Shared Contracts, `pgvector` Schema & `Better Auth` Foundation (`01-db-and-better-auth.md`).
 - **Unit 02**: Document Vault, Versioning, `Make active` Rollback & Hard Delete API (`02-document-vault-api.md`).
 
 ## Open Questions
@@ -44,13 +44,16 @@ Update this file after every meaningful implementation change.
 - **`BlobStore` (`AzureBlobStore` + `LocalDiskBlobStore`) + `blob_deletion_jobs` Outbox over Postgres `bytea`**: Storing 25 MB PDFs in `bytea` bloats WAL/backups and buffers full files in Node heap. Object storage + local disk volume preserves 1-command `docker compose up` while transactional outbox guarantees zero orphan blobs on delete.
 - **Azure Document Intelligence `prebuilt-layout` + `HybridPdfJsVisionExtractor` Fallback over OSS Python Containers (`Docling` / `Marker`)**: CPU benchmarks show `Docling` needs 2.2 GB compressed image / 4.7 GB RAM / ~5s per page and `Marker` needs 12.3 GB RAM without GPU—breaking fast local Docker startup and cheap containers. Pure-TS adapters keep `docker compose up` fast and lightweight.
 - **`SET LOCAL hnsw.iterative_scan = 'relaxed_order'` + `(user_id, version_id)` B-tree**: Prevents `pgvector` HNSW post-filter starvation where small tenants get 0 or truncated rows when filtering by `WHERE user_id = $1`.
-- **Lease-Based Ingestion Worker (`locked_until` + `attempt_count`)**: Prevents documents from staying stuck in `processing` forever if an API container restarts mid-extraction.
+- **Lease-Based Ingestion Worker (`locked_until` + `attempt_count`)**: Prevents documents from staying stuck in `processing` forever if an API container restarts mid-extraction. *(Unit 01 schema omits lease columns; queue visibility owns leases per revised plan.)*
+- **Unit 01 additions**: `active_document_chunks` view filters `documents.active_version_id` + `document_versions.status = 'ready'`. `documents.active_version_id` composite FK uses `ON DELETE NO ACTION` so active versions cannot be deleted until deactivated. Better Auth `session.cookieCache.enabled = false` for immediate sign-out. `BETTER_AUTH_*` + `NEXT_PUBLIC_APP_URL` env validation with dev-only localhost defaults.
 
 ## Caught AI Mistakes
 
 - **Initial Draft Mistake #1 (Caught during pre-code review)**: Initial architecture draft proposed storing 25 MB PDFs in Postgres `bytea` AND proxying `/api/*` multipart uploads through Vercel Next.js rewrites using `multer.memoryStorage()`. Caught two production defects: (a) Vercel serverless functions reject request bodies `>4.5 MB` (`413 FUNCTION_PAYLOAD_TOO_LARGE`) unless configured/bypassed, and (b) `memoryStorage()` + `bytea` buffers entire PDFs in Node RAM. Replaced with streaming `busboy` -> `BlobStore` (`AzureBlobStore` / `LocalDiskBlobStore`) + `blob_deletion_jobs` outbox.
-- *(Log implementation-time AI bugs caught by `vitest` / `pnpm eval` here during Units 01–08.)*
 - **Penpot Plugin API gotchas (caught while building `design/penpot/`)**: (1) `createBoard()` auto-adds to the *current* page — a newly created page must be `openPage()`d and awaited ~500ms before appending anywhere, else `Cannot modify a page that is not currently active` and orphan boards land on the wrong page (cleanup script in `design/penpot/cleanup.js`). (2) Shape names derived from text content can fail validation (`Code: :name`) — notably names **ending in `/`** after slicing; `safeName()` in `design/penpot/lib.js` sanitizes + trims trailing `/`. (3) Token-set names containing `/` are rejected by this build — set is named simply `rag-why`. (4) Remote Penpot MCP (`design.penpot.app/mcp/stream`) returns `401` without OAuth/`userToken`; the local `npx @penpot/mcp@latest` path (plugin `http://localhost:4400/manifest.json`, MCP `:4401`) works with no secret.
+- **Unit 01 #1 — `db/migrate.ts` CLI guard (Vitest `process.exit`)**: **Symptom**: `pnpm test` reported 13 passing tests but failed with unhandled `process.exit(1)` because importing `runMigrations` executed `main()` without `DATABASE_URL`. **Root cause**: migration module always invoked CLI entry on import. **Fix**: run `main()` only when `import.meta.url` matches the executed `tsx` entry file.
+- **Unit 01 #2 — `authSchema` export typecheck**: **Symptom**: `tsc` failed on missing `session` / `verification` bindings in `domain-schema.ts`. **Root cause**: shorthand `authSchema` object referenced symbols not imported from `auth-schema.ts`. **Fix**: import `session` and `verification` alongside `user` / `account`.
+- **Unit 01 #3 — SQL fixture ordering for composite active pointer**: **Symptom**: integration seeds could violate `documents_active_version_fk` when setting `active_version_id` before the version row existed. **Root cause**: insert order in hand-written SQL fixtures. **Fix**: insert version first, then `UPDATE documents SET active_version_id`.
 
 ## Session Notes
 
