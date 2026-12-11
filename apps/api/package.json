@@ -15,12 +15,14 @@
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "^1.7.30",
+    "@napi-rs/canvas": "0.1.65",
     "@rag/shared": "workspace:*",
     "better-auth": "^1.7.30",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "drizzle-orm": "^0.45.4",
     "express": "^5.0.1",
+    "pdfjs-dist": "4.10.38",
     "pg": "^8.23.1",
     "zod": "^3.24.2"
   },
