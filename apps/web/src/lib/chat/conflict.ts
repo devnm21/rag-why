@@ -8,10 +8,7 @@ export type ConflictPair = {
 
 /**
  * Extract a canonical conflict pair only when the authenticated detail for
- * that message actually supplies one. The current shared
- * `ConversationDetailSchema` has no such field, so in practice this returns
- * null and "Inspect both" is not shown. Never inferred from the first two
- * markers; both markers must exist on the message's validated citations.
+ * that message supplies one and both markers resolve to validated citations.
  */
 export function extractConflictPair(
   rawTurn: unknown,

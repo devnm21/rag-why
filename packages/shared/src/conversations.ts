@@ -1,8 +1,8 @@
 /**
  * Conversation HTTP contracts and repository admission inputs.
  *
- * Mounted routes (API): list/create/get/patch/delete under `/api/conversations`.
- * Send, retry, cancel, and finalize are repository-only until the next slice adds HTTP.
+ * Conversation CRUD, send, retry, and cancel are mounted under `/api/conversations`.
+ * Answer finalization runs in the server's commit transaction.
  * Retry replaces only the latest interrupted turn. It keeps the stored question and does not insert another prompt.
  * Per-turn `scopeDocumentIds` is validated on admission/retry then discarded (not stored).
  * Response turn status `running` is derived when assistant `answer_status` is null and the deadline is still open.

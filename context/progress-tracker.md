@@ -9,11 +9,11 @@ Update this file after every meaningful implementation change.
 - **Unit 03 ingest worker integrated** — PDF and text extraction, fenced queue claims, embeddings and briefs, and atomic ready activation.
 - **Unit 02 vault API merged from `4d007d8`** — Replacement-only upload, auth, tenant vault, async blob purge, and locked citation scrub on delete are in this tree (citation-scrub lock follow-up landed on this branch). Combined install keeps `pdfjs-dist` `4.10.38` and `@napi-rs/canvas` `0.1.65` for extraction and adds Unit 02 Azure/busboy dependencies.
 
-- **Unit 07 inspector presenter integrated** — Exact citation identity, lazy PDF preview, safe quote highlights, and source status. Mounting and the conversation flow follow the Unit 04 API.
+- **Unit 07 chat and inspector integrated** — The workspace shows committed answers from Unit 04 and opens the exact cited version with lazy PDF preview, quote highlighting, and source status.
 
 ## Current Goal
 
-- Finish the ingestion worker, grounded chat API, and Source Inspector.
+- Close browser acceptance on the integrated workspace and resolve Azure regional access for the live release.
 
 ## Completed
 
@@ -54,19 +54,21 @@ Update this file after every meaningful implementation change.
 
 - **Unit 04 answer runtime (2026-12-12, worktree `t3-1a17df71`, branch `t3/unit04-runtime-sse`)** — Send, retry, and cancel SSE on top of `retrieveScopedChunks` (`candidateLimit: 50`, `includeLegRankings: true`). Final markers `1`–`8` are assigned after a permutation check against the returned hits. `ConversationTurn.conflictPair` is the parsed Issue/Value pair and is omitted when that parse fails.
 
-- **Unit 07 chat UI**: The workspace now uses real conversation CRUD, explicit next-question scope, SSE progress, committed-answer detail, and an exact-version Source Inspector. Epoch ownership stops stale streams from unlocking or repainting a new conversation. Full public-path verification follows on the merged stack.
+- **Unit 07 chat UI**: The workspace now uses real conversation CRUD, explicit next-question scope, SSE progress, committed-answer detail, and an exact-version Source Inspector. Epoch ownership stops stale streams from unlocking or repainting a new conversation.
+
+- **Integrated local verification (`16223ec`)**: Frozen install, `pnpm typecheck`, `pnpm test` (381 tests), `pnpm build`, and `pnpm eval` passed. Through the compiled Next.js public origin, disposable PostgreSQL and Azurite, compiled ingest/purge workers and a deterministic model endpoint verified upload to ready, SSE progress before a committed answer, duplicate send, unsupported abstention, and same-slot retry. v1 stayed current while v2 prepared, and the exact v1 file still served its original bytes after activation. Deletion kept saved answer text, scrubbed its excerpt, immediately returned 404 for the file, and the purge worker removed both blobs. All five migrations replayed without adding records.
 
 ## In Progress
-- Verify grounded chat and the Source Inspector together against the compiled API.
-- **Unit 08** — local Docker packaging done in sibling worktree; **Azure Bicep package** (`deploy/azure/`) authored and **locally checked** (`bash deploy/azure/check.sh` exit 0) in worktree `t3-06b7bbd0` / branch `t3/azure-deployment-package`. **Not deployed**; Unit 08 not fully closed.
+- Browser acceptance for grounded chat and the Source Inspector is in progress on the compiled stack.
+- **Unit 08** — Local Docker packaging and the Azure Bicep package are integrated. `bash deploy/azure/check.sh` passes build, lint, and policy checks. Live deployment is blocked by the subscription's East US 2 PostgreSQL Flexible Server provisioning restriction.
 
 ## Next Up
 
-- Connect Unit 07 chat to the conversation detail `conflictPair` field and the SSE contract in `packages/shared/src/chat-events.ts`.
+- After regional access or an approved region change, publish images, run the migration job, and verify the hosted app with the Azure model deployments.
 
 ## Open Questions
 
-- None — all product, UX (`12 · Revised Handoff`), auth (`Better Auth`), reranking (`gpt-4.1-mini`), streaming, storage, queue, and Azure cloud decisions are approved.
+- **Azure application and database region:** Azure reports an offer restriction and no PostgreSQL server editions in East US 2 for this subscription. Read-only checks list Burstable `Standard_B1ms` and Container Apps Consumption in Central US. The project awaits a region decision. No additional Azure resources have been provisioned.
 
 ## Locked Infrastructure & Architecture Decisions
 
