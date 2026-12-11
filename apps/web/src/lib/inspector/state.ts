@@ -1,5 +1,5 @@
 import type { CitationSnapshot } from "@rag/shared";
-import { formatSourceLocation, formatVersionLabel } from "./location.js";
+import { formatSourceLocation, formatVersionLabel } from "./location";
 
 export type ExcerptLabel = "Verbatim excerpt" | "Extracted text";
 
@@ -78,13 +78,25 @@ export const deriveSourceView = deriveInspectorView;
 
 /**
  * Classify a pdf.js load failure without importing pdf.js (node-safe).
- * Only an HTTP 404 status on the exact-version request is exact-source
- * missing; every other failure is preview unavailable (quote stays).
+ *
+ * pdfjs-dist 4.10.38 maps an HTTP 404 on the exact-version request to
+ * `MissingPDFException` (see `createResponseStatusError` in the installed
+ * build): it sets `name === "MissingPDFException"` and carries no `status`.
+ * Errors crossing the worker boundary are restored by name (`wrapReason`
+ * switches on `ex.name`), so the name is the reliable discriminator on the
+ * main thread too. Any other HTTP status becomes
+ * `UnexpectedResponseException` with a `status` property.
+ *
+ * Only the exact-version 404 mapping is exact-source missing; every other
+ * failure is preview unavailable (quote stays).
  */
 export function classifyPdfLoadError(error: unknown): "exact-missing" | "preview-unavailable" {
-  if (error !== null && typeof error === "object" && "status" in error) {
-    const status: unknown = error.status;
-    if (status === 404) return "exact-missing";
+  if (error !== null && typeof error === "object") {
+    if ("name" in error && error.name === "MissingPDFException") return "exact-missing";
+    if ("status" in error) {
+      const status: unknown = error.status;
+      if (status === 404) return "exact-missing";
+    }
   }
   return "preview-unavailable";
 }

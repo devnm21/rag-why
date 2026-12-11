@@ -4,11 +4,11 @@ import type { CitationSnapshot } from "@rag/shared";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useRef, useState } from "react";
-import { exactVersionFileUrl, openSourceUrl } from "../../lib/inspector/location.js";
-import { deriveInspectorView } from "../../lib/inspector/state.js";
+import { exactVersionFileUrl, openSourceUrl } from "../../lib/inspector/location";
+import { deriveInspectorView } from "../../lib/inspector/state";
 
 // pdfjs touches browser globals: load the viewer client-only, never on the server.
-const PdfViewer = dynamic(() => import("./PdfViewer.js").then((m) => m.PdfViewer), {
+const PdfViewer = dynamic(() => import("./PdfViewer").then((m) => m.PdfViewer), {
   ssr: false,
   loading: () => (
     <p className="inspector-viewer-status" aria-live="polite">

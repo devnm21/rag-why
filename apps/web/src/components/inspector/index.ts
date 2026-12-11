@@ -1,5 +1,5 @@
-export { SourceInspector } from "./SourceInspector.js";
-export type { InspectorSource, SourceInspectorProps } from "./SourceInspector.js";
+export { SourceInspector } from "./SourceInspector";
+export type { InspectorSource, SourceInspectorProps } from "./SourceInspector";
 // PdfViewer is intentionally not re-exported here: the presenter loads it via
 // next/dynamic (ssr: false) so pdf.js never enters a server bundle.
 export {
@@ -7,13 +7,13 @@ export {
   formatSourceLocation,
   formatVersionLabel,
   openSourceUrl,
-} from "../../lib/inspector/location.js";
+} from "../../lib/inspector/location";
 export {
   getCitationHighlightBounds,
   matchQuoteInTextLayer,
   normalizeForMatch,
-} from "../../lib/inspector/match.js";
-export type { QuoteBounds, TextLayerItem } from "../../lib/inspector/match.js";
+} from "../../lib/inspector/match";
+export type { QuoteBounds, TextLayerItem } from "../../lib/inspector/match";
 export {
   classifyPdfLoadError,
   completeLoad,
@@ -22,5 +22,5 @@ export {
   initialLoadState,
   isCurrentLoad,
   startLoad,
-} from "../../lib/inspector/state.js";
-export type { InspectorLoadState, InspectorSourceView } from "../../lib/inspector/state.js";
+} from "../../lib/inspector/state";
+export type { InspectorLoadState, InspectorSourceView } from "../../lib/inspector/state";

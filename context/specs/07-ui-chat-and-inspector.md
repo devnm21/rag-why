@@ -83,7 +83,7 @@ The viewer readout `page {current} of {numPages}` comes from pdf.js and stays se
 - `opposingSource` renders the heading `Inspect both sources`, two cards, and one viewer. Each card calls `onSelectSource(versionId)`. The viewer opens only when `selectedVersionId` equals one of those two version ids. The component does not treat an array of citations as a conflict.
 - `verbatimQuote` keeps its line breaks (`white-space: pre-wrap`). `verbatim` is labelled `Verbatim excerpt`. `vision_extracted` is labelled `Extracted text`.
 - `sourceDeleted` shows filename, version, optional currency, location, and `Source deleted`. It shows no excerpt, viewer, page controls, or Open source.
-- A pdf.js load whose error status is `404` latches that `versionId` as unavailable, hides the excerpt and Open source, and calls `onExactSourceMissing` once. The copy is `This exact source version is unavailable.` It is not `Source deleted`. A 404 for another version does not clear the selected source. The presenter does not confirm deletion.
+- An exact-version HTTP `404` latches that `versionId` as unavailable, hides the excerpt and Open source, and calls `onExactSourceMissing` once. pdfjs-dist 4.10.38 maps that `404` to `MissingPDFException` (name `MissingPDFException`, no `status` property; errors crossing the worker boundary are restored by name), so detection is by that name, with a raw `status === 404` fallback. The copy is `This exact source version is unavailable.` It is not `Source deleted`. A 404 for another version does not clear the selected source. The presenter does not confirm deletion.
 - Any other load or render failure leaves the excerpt in place and shows `Preview unavailable` with `The PDF preview couldn't load. The excerpt above is the verified evidence for this citation.`
 - Markdown, text, and CSV show the excerpt and Open source only. They do not fetch the file.
 - Optional `onClose` shows `Back to answer`. This slice does not trap focus or restore scroll.
@@ -107,7 +107,7 @@ A drawn box is the text item's own transform rectangle, and only when every non-
 
 ## Tests
 
-`apps/web/src/lib/inspector/inspector.test.ts` covers location formatting, currency omitted versus supplied, deleted and 404 view flags, a stale 404, unique versus ambiguous versus mismatched quotes, vision and non-PDF highlights, full-item versus partial-item boxes, and exact-version URLs. The generation helpers ignore a stale load completion. The React viewer is not rendered in Vitest.
+`apps/web/src/lib/inspector/inspector.test.ts` covers location formatting, currency omitted versus supplied, deleted and exact-missing view flags, a stale 404, a `MissingPDFException`-shaped error (real `Error` with the constructor-assigned name and no `status`) plus non-404 failures keeping the quote, unique versus ambiguous versus mismatched quotes, vision and non-PDF highlights, full-item versus partial-item boxes, and exact-version URLs. The generation helpers ignore a stale load completion. The React viewer is not rendered in Vitest. Frontend inspector imports are extensionless, matching the rest of `apps/web`, so a production `next build` can mount the presenter (verified with an ephemeral harness route, removed after verification; no resolver alias).
 
 ## Future wiring
 
@@ -124,4 +124,4 @@ Do this only after Unit 04 answer detail and the Unit 06 shell are the verified 
 
 This slice is accepted for the helper tests and `pnpm --filter @rag/web typecheck`, `test`, and `build` on `t3/add-source-inspector-pdf-viewer`.
 
-The unit is not accepted. The upload → scope → send → inspect → return journey, Light/Dark browser checks, and pdf.js worker execution are still open. `next build` does not load the viewer, because no route imports it.
+The unit is not accepted. The upload → scope → send → inspect → return journey and Light/Dark browser checks are still open. No committed route imports the viewer yet; an ephemeral production harness route mounted it, built with no resolver alias, and exercised it in Chrome against disposable PostgreSQL/Azurite (206 range reads painting the cited page with its highlight; exact-version 404 hiding quote/Open source and firing the callback once), then was removed.

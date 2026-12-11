@@ -5,20 +5,20 @@ import {
   formatSourceLocation,
   formatVersionLabel,
   openSourceUrl,
-} from "./location.js";
+} from "./location";
 import {
   getCitationHighlightBounds,
   matchQuoteInTextLayer,
   normalizeForMatch,
   type TextLayerItem,
-} from "./match.js";
+} from "./match";
 import {
   classifyPdfLoadError,
   completeLoad,
   deriveInspectorView,
   initialLoadState,
   startLoad,
-} from "./state.js";
+} from "./state";
 
 type ActiveCitation = Extract<CitationSnapshot, { sourceDeleted: false }>;
 
@@ -244,9 +244,28 @@ describe("pdf load state and error classification", () => {
     expect(view.showViewer).toBe(true);
   });
 
+  it("pdfjs MissingPDFException (name set, no status) maps to exact-source missing", () => {
+    // pdfjs-dist 4.10.38 `createResponseStatusError` maps HTTP 404 to
+    // `new MissingPDFException('Missing PDF "<url>".')`: BaseException sets
+    // `name` and there is no `status` property. Reproduce that construction
+    // shape (a real Error whose name comes from the constructor path).
+    const missing = new Error('Missing PDF "/api/documents/d/versions/v/file".');
+    missing.name = "MissingPDFException";
+    expect("status" in missing).toBe(false);
+    expect(classifyPdfLoadError(missing)).toBe("exact-missing");
+  });
+
   it("other failures map to preview unavailable, keep the quote, and are not deletion", () => {
     expect(classifyPdfLoadError(new Error("network down"))).toBe("preview-unavailable");
     expect(classifyPdfLoadError({ status: 500 })).toBe("preview-unavailable");
+    // Non-404 pdf.js failures are UnexpectedResponseException: name differs
+    // and status is not 404, so the quote must stay available.
+    const unexpected = new Error('Unexpected server response (500) while retrieving PDF "/file".');
+    unexpected.name = "UnexpectedResponseException";
+    Object.assign(unexpected, { status: 500 });
+    expect(classifyPdfLoadError(unexpected)).toBe("preview-unavailable");
+    // The message text alone is not the discriminator; the name is.
+    expect(classifyPdfLoadError(new Error('Missing PDF "/file".'))).toBe("preview-unavailable");
     expect(classifyPdfLoadError(undefined)).toBe("preview-unavailable");
     const view = deriveInspectorView(active({}));
     expect(view.showDeleted).toBe(false);

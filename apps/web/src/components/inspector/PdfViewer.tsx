@@ -7,8 +7,8 @@ import {
   getCitationHighlightBounds,
   type QuoteBounds,
   type TextLayerItem,
-} from "../../lib/inspector/match.js";
-import { classifyPdfLoadError } from "../../lib/inspector/state.js";
+} from "../../lib/inspector/match";
+import { classifyPdfLoadError } from "../../lib/inspector/state";
 
 // Packaged worker via the bundler (no CDN, no copied files under public/).
 // react-pdf is not used: no react-pdf release reuses the pinned pdfjs 4.10.38.
