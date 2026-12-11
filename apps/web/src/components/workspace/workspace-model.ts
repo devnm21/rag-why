@@ -9,11 +9,17 @@ import {
 export type ReadyBriefContent = {
   docType: string | null;
   effectiveDate: string | null;
+  pageLabel: string | null;
   summary: string;
   starterQuestions: readonly string[];
 };
 
 export type DocumentLifecycle = "preparing" | "ready" | "failed";
+
+/** A newer file than the active ready version. The active file stays usable. */
+export type UpdateState = "none" | "preparing" | "failed";
+
+export type FilePreparationState = "preparing" | "ready" | "failed";
 
 export type WorkspaceDocument = {
   id: string;
@@ -22,7 +28,10 @@ export type WorkspaceDocument = {
   versionLabel: string | null;
   /** Present only for the active ready version. Null hides the brief card and the scope checkbox. */
   brief: ReadyBriefContent | null;
+  /** Status of the askable file, or of the only file when nothing is askable yet. */
   lifecycle: DocumentLifecycle;
+  /** Present when a replacement is in flight or failed and the active file is still ready. */
+  updateState: UpdateState;
   latestVersionId: string | null;
   latestVersionNumber: number | null;
   retryable: boolean;
@@ -210,6 +219,41 @@ export function canRetryDocument(document: DocumentSummary): boolean {
   return latest?.status === "failed" && latest.failure?.retryable === true;
 }
 
+export function formatPageLabel(pageCount: number | null): string | null {
+  if (pageCount == null) {
+    return null;
+  }
+  return pageCount === 1 ? "1 page" : `${pageCount} pages`;
+}
+
+/** Outcome of the newest file, independent of whether an older active version is still askable. */
+export function filePreparationState(document: DocumentSummary): FilePreparationState {
+  const status = document.latestVersion?.status;
+  if (status === "ready") {
+    return "ready";
+  }
+  if (status === "failed") {
+    return "failed";
+  }
+  return "preparing";
+}
+
+function updateStateFor(
+  active: DocumentSummary["activeVersion"],
+  latest: DocumentSummary["latestVersion"],
+): UpdateState {
+  if (!active || active.status !== "ready" || !latest || latest.id === active.id) {
+    return "none";
+  }
+  if (latest.status === "queued" || latest.status === "processing") {
+    return "preparing";
+  }
+  if (latest.status === "failed") {
+    return "failed";
+  }
+  return "none";
+}
+
 export function toWorkspaceDocument(document: DocumentSummary): WorkspaceDocument {
   const active = document.activeVersion;
   const activeReady = active?.status === "ready";
@@ -223,14 +267,18 @@ export function toWorkspaceDocument(document: DocumentSummary): WorkspaceDocumen
       ? {
           docType: brief.docType,
           effectiveDate: brief.statedEffectiveDate,
+          pageLabel: formatPageLabel(active?.pageCount ?? null),
           summary: brief.summary,
           starterQuestions: brief.starterQuestions,
         }
       : null;
 
   const latest = document.latestVersion;
+  const updateState = updateStateFor(active, latest);
   let lifecycle: DocumentLifecycle;
-  if (latest) {
+  if (askableBrief) {
+    lifecycle = "ready";
+  } else if (latest) {
     lifecycle =
       latest.status === "superseded" && active
         ? lifecycleForStatus(active.status)
@@ -247,6 +295,7 @@ export function toWorkspaceDocument(document: DocumentSummary): WorkspaceDocumen
     versionLabel: askableBrief && active ? `v${active.versionNumber}` : null,
     brief: askableBrief,
     lifecycle,
+    updateState,
     latestVersionId: latest?.id ?? null,
     latestVersionNumber: latest?.versionNumber ?? null,
     retryable: canRetryDocument(document),
@@ -300,15 +349,20 @@ function isStaleIncoming(current: DocumentSummary, incoming: DocumentSummary): b
   ) {
     return true;
   }
-  if (
-    currentLatest &&
-    incomingLatest &&
-    currentLatest.id === incomingLatest.id &&
-    currentLatest.status === incomingLatest.status &&
-    (incomingLatest.status === "queued" || incomingLatest.status === "processing") &&
-    stageRank(incomingLatest.ingestStage) < stageRank(currentLatest.ingestStage)
-  ) {
-    return true;
+  if (currentLatest && incomingLatest && currentLatest.id === incomingLatest.id) {
+    if (currentLatest.status === "ready" && incomingLatest.status !== "ready") {
+      return true;
+    }
+    if (currentLatest.status === "processing" && incomingLatest.status === "queued") {
+      return true;
+    }
+    if (
+      currentLatest.status === incomingLatest.status &&
+      (incomingLatest.status === "queued" || incomingLatest.status === "processing") &&
+      stageRank(incomingLatest.ingestStage) < stageRank(currentLatest.ingestStage)
+    ) {
+      return true;
+    }
   }
   return false;
 }
@@ -322,6 +376,7 @@ export function mergeDocumentLists(
   current: readonly DocumentSummary[],
   incoming: readonly DocumentSummary[],
   tombstonedIds: ReadonlySet<string>,
+  ignoreIds: ReadonlySet<string> = new Set(),
 ): readonly DocumentSummary[] {
   const currentById = new Map(current.map((document) => [document.id, document]));
   const merged: DocumentSummary[] = [];
@@ -330,6 +385,10 @@ export function mergeDocumentLists(
       continue;
     }
     const existing = currentById.get(next.id);
+    if (ignoreIds.has(next.id) && existing) {
+      merged.push(existing);
+      continue;
+    }
     merged.push(existing && isStaleIncoming(existing, next) ? existing : next);
   }
   return merged;
@@ -346,6 +405,10 @@ export function upsertDocument(
   const index = current.findIndex((document) => document.id === incoming.id);
   if (index === -1) {
     return [...current, incoming];
+  }
+  const existing = current[index];
+  if (existing && isStaleIncoming(existing, incoming)) {
+    return current;
   }
   return current.map((document) => (document.id === incoming.id ? incoming : document));
 }

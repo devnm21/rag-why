@@ -96,7 +96,10 @@ function ChoicePrompt({
           </ul>
         </fieldset>
       ) : singleMatch ? (
-        <p>Updating replaces the current file for future answers once the new file is ready.</p>
+        <p>
+          This matches {matchTargetLabel(singleMatch)}. Updating replaces the current file
+          for future answers once the new file is ready. This version stays usable until then.
+        </p>
       ) : null}
       <div className="ws-row-actions">
         <button

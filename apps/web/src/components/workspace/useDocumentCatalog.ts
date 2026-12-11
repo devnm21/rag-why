@@ -15,6 +15,7 @@ import type { CatalogState } from "./VaultPanel";
 import type { UploadItem } from "./UploadPanel";
 import {
   displayMessageForError,
+  filePreparationState,
   isAskable,
   mergeDocumentLists,
   planPreflight,
@@ -89,11 +90,18 @@ export function useDocumentCatalog(
   const pollSeqRef = useRef(0);
   const lastAppliedPollSeqRef = useRef(0);
   const pollInFlightRef = useRef(false);
+  const mutationClockRef = useRef(0);
+  const mutationEpochRef = useRef<Map<string, number>>(new Map());
 
   const workspaceDocuments = useMemo(
     () => documents.map(toWorkspaceDocument),
     [documents],
   );
+
+  const noteMutation = useCallback((documentId: string) => {
+    mutationClockRef.current += 1;
+    mutationEpochRef.current.set(documentId, mutationClockRef.current);
+  }, []);
 
   const applyDocuments = useCallback(
     (next: readonly DocumentSummary[]) => {
@@ -157,14 +165,26 @@ export function useDocumentCatalog(
       pollInFlightRef.current = true;
       pollSeqRef.current += 1;
       const seq = pollSeqRef.current;
+      const epochsAtStart = new Map(mutationEpochRef.current);
       void listDocuments()
         .then((fresh) => {
           if (seq < lastAppliedPollSeqRef.current) {
             return;
           }
           lastAppliedPollSeqRef.current = seq;
+          const ignoreIds = new Set<string>();
+          for (const [id, epoch] of mutationEpochRef.current) {
+            if (epochsAtStart.get(id) !== epoch) {
+              ignoreIds.add(id);
+            }
+          }
           applyDocuments(
-            mergeDocumentLists(documentsRef.current, fresh, tombstonesRef.current),
+            mergeDocumentLists(
+              documentsRef.current,
+              fresh,
+              tombstonesRef.current,
+              ignoreIds,
+            ),
           );
         })
         .catch((error: unknown) => {
@@ -184,27 +204,32 @@ export function useDocumentCatalog(
         if (!item.documentId || (item.stage !== "preparing" && item.stage !== "storing")) {
           return item;
         }
-        const doc = workspaceDocuments.find((d) => d.id === item.documentId);
+        const doc = documents.find((entry) => entry.id === item.documentId);
         if (!doc) {
           return item;
         }
-        if (isAskable(doc)) {
+        const outcome = filePreparationState(doc);
+        if (outcome === "ready") {
           changed = true;
           return { ...item, stage: "ready" as const, message: null };
         }
-        if (doc.lifecycle === "failed") {
+        if (outcome === "failed") {
           changed = true;
           return {
             ...item,
             stage: "failed" as const,
-            message: doc.failureMessage ?? "This file could not be prepared.",
+            message: doc.latestVersion?.failure?.message ?? "This file could not be prepared.",
           };
+        }
+        if (item.stage === "storing") {
+          changed = true;
+          return { ...item, stage: "preparing" as const, message: null };
         }
         return item;
       });
       return changed ? next : previous;
     });
-  }, [workspaceDocuments]);
+  }, [documents]);
 
   const confirmDelete = useCallback(async () => {
     const target = deleteTarget;
@@ -216,6 +241,7 @@ export function useDocumentCatalog(
     try {
       await deleteDocument(target.id);
       tombstonesRef.current.add(target.id);
+      noteMutation(target.id);
       applyDocuments(removeDocument(documentsRef.current, target.id));
       dispatch({ type: "document-removed", documentId: target.id });
       setDeleteTarget(null);
@@ -226,7 +252,7 @@ export function useDocumentCatalog(
     } finally {
       setDeleting(false);
     }
-  }, [applyDocuments, deleting, deleteTarget, dispatch, handleUnauthorized]);
+  }, [applyDocuments, deleting, deleteTarget, dispatch, handleUnauthorized, noteMutation]);
 
   const handleRetryDocument = useCallback(
     async (document: WorkspaceDocument) => {
@@ -236,6 +262,7 @@ export function useDocumentCatalog(
       setActionError(null);
       try {
         const updated = await retryVersion(document.id, document.latestVersionId);
+        noteMutation(updated.id);
         applyDocuments(upsertDocument(documentsRef.current, updated, tombstonesRef.current));
       } catch (error) {
         if (!handleUnauthorized(error)) {
@@ -243,7 +270,7 @@ export function useDocumentCatalog(
         }
       }
     },
-    [applyDocuments, handleUnauthorized],
+    [applyDocuments, handleUnauthorized, noteMutation],
   );
 
   function updateUploadItem(itemId: string, patch: Partial<UploadItem>) {
@@ -256,6 +283,7 @@ export function useDocumentCatalog(
     updateUploadItem(item.id, { stage: "storing", message: null });
     try {
       const created = await createDocument(item.file);
+      noteMutation(created.id);
       applyDocuments(upsertDocument(documentsRef.current, created, tombstonesRef.current));
       updateUploadItem(item.id, {
         stage: "preparing",
@@ -273,6 +301,7 @@ export function useDocumentCatalog(
     updateUploadItem(item.id, { stage: "storing", message: null });
     try {
       const updated = await createVersion(targetDocumentId, item.file);
+      noteMutation(updated.id);
       applyDocuments(upsertDocument(documentsRef.current, updated, tombstonesRef.current));
       updateUploadItem(item.id, {
         stage: "preparing",
@@ -312,9 +341,10 @@ export function useDocumentCatalog(
             assertNever(plan);
         }
       } catch (error) {
-        if (!handleUnauthorized(error)) {
-          updateUploadItem(item.id, { stage: "failed", message: errorMessage(error) });
+        if (handleUnauthorized(error)) {
+          return;
         }
+        updateUploadItem(item.id, { stage: "failed", message: errorMessage(error) });
       }
     }
   }

@@ -75,6 +75,9 @@ export function BriefDialog({ document, invokerRef, onClose, onStarterQuestion }
         {brief.effectiveDate ? (
           <p><span className="ws-detail-label">Effective:</span> {brief.effectiveDate}</p>
         ) : null}
+        {brief.pageLabel ? (
+          <p><span className="ws-detail-label">Pages:</span> <span className="tabular-nums">{brief.pageLabel}</span></p>
+        ) : null}
         <p>{brief.summary}</p>
         <div className="ws-starter-list">
           {brief.starterQuestions.map((question) => (

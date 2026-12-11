@@ -7,6 +7,7 @@ import type {
 import {
   canRetryDocument,
   displayMessageForError,
+  filePreparationState,
   filterDocumentsBySearch,
   formatScopeLabel,
   initialWorkspaceState,
@@ -296,9 +297,12 @@ describe("toWorkspaceDocument", () => {
     expect(alpha.brief).toEqual({
       docType: "Policy",
       effectiveDate: "1 Jan 2026",
+      pageLabel: "12 pages",
       summary: "A summary.",
       starterQuestions: ["What is covered?"],
     });
+    expect(alpha.lifecycle).toBe("ready");
+    expect(alpha.updateState).toBe("none");
   });
 
   it("keeps the active brief while a replacement is preparing or failed", () => {
@@ -315,7 +319,19 @@ describe("toWorkspaceDocument", () => {
     );
     expect(preparing.versionLabel).toBe("v1");
     expect(preparing.brief?.summary).toBe("A summary.");
-    expect(preparing.lifecycle).toBe("preparing");
+    expect(preparing.lifecycle).toBe("ready");
+    expect(preparing.updateState).toBe("preparing");
+    expect(filePreparationState(
+      summary({
+        latestVersion: version({
+          id: ALPHA_V2,
+          versionNumber: 2,
+          status: "processing",
+          ingestStage: "chunking",
+          completedAt: null,
+        }),
+      }),
+    )).toBe("preparing");
 
     const failed = toWorkspaceDocument(
       summary({
@@ -329,9 +345,20 @@ describe("toWorkspaceDocument", () => {
     );
     expect(failed.versionLabel).toBe("v1");
     expect(failed.brief?.summary).toBe("A summary.");
-    expect(failed.lifecycle).toBe("failed");
+    expect(failed.lifecycle).toBe("ready");
+    expect(failed.updateState).toBe("failed");
     expect(failed.retryable).toBe(true);
     expect(failed.failureMessage).toBe("Processing failed");
+    expect(filePreparationState(
+      summary({
+        latestVersion: version({
+          id: ALPHA_V2,
+          versionNumber: 2,
+          status: "failed",
+          failure: { message: "Processing failed", retryable: true },
+        }),
+      }),
+    )).toBe("failed");
   });
 
   it("updates the label and brief when the replacement becomes the active ready version", () => {
@@ -350,6 +377,9 @@ describe("toWorkspaceDocument", () => {
     expect(swapped.versionLabel).toBe("v2");
     expect(swapped.brief?.summary).toBe("New summary.");
     expect(swapped.brief?.effectiveDate).toBe("2 Jan 2026");
+    expect(swapped.lifecycle).toBe("ready");
+    expect(swapped.updateState).toBe("none");
+    expect(swapped.brief?.pageLabel).toBe("12 pages");
   });
 
   it("hides the brief when the active version is not ready even if a brief is present", () => {
@@ -546,6 +576,32 @@ describe("mergeDocumentLists", () => {
     const merged = mergeDocumentLists([currentDoc], [newerDoc], new Set());
     expect(merged[0]?.latestVersion?.ingestStage).toBe("chunking");
   });
+
+  it("does not let a stale poll turn a ready version back into preparing", () => {
+    const currentDoc = summary();
+    const staleDoc = summary({
+      activeVersion: version({ status: "queued", ingestStage: "queued", completedAt: null }),
+      latestVersion: version({ status: "queued", ingestStage: "queued", completedAt: null }),
+      brief: null,
+    });
+    const merged = mergeDocumentLists([currentDoc], [staleDoc], new Set());
+    expect(merged[0]?.latestVersion?.status).toBe("ready");
+  });
+
+  it("keeps a locally newer snapshot when the poll is ignored for that id", () => {
+    const currentDoc = summary({
+      latestVersion: version({ status: "queued", ingestStage: "queued", completedAt: null, failure: null }),
+    });
+    const staleFailed = summary({
+      latestVersion: version({
+        status: "failed",
+        failure: { message: "old failure", retryable: true },
+      }),
+      brief: null,
+    });
+    const merged = mergeDocumentLists([currentDoc], [staleFailed], new Set(), new Set([ALPHA_ID]));
+    expect(merged[0]?.latestVersion?.status).toBe("queued");
+  });
 });
 
 describe("upsert and remove", () => {
@@ -555,6 +611,30 @@ describe("upsert and remove", () => {
     expect(upsertDocument([], doc, new Set([ALPHA_ID]))).toEqual([]);
     const replaced = upsertDocument([doc], summary({ title: "Alpha Report 2" }), new Set());
     expect(replaced[0]?.title).toBe("Alpha Report 2");
+  });
+
+  it("does not let a late upload response move a version backward", () => {
+    const currentDoc = summary({
+      activeVersion: null,
+      brief: null,
+      latestVersion: version({
+        status: "processing",
+        ingestStage: "embedding",
+        completedAt: null,
+      }),
+    });
+    const lateAccepted = summary({
+      activeVersion: null,
+      brief: null,
+      latestVersion: version({
+        status: "queued",
+        ingestStage: "queued",
+        completedAt: null,
+      }),
+    });
+    expect(upsertDocument([currentDoc], lateAccepted, new Set())[0]?.latestVersion?.status).toBe(
+      "processing",
+    );
   });
 
   it("delete success removes the id from the vault list", () => {

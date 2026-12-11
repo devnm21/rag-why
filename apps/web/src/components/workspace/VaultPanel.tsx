@@ -147,6 +147,11 @@ export function VaultPanel({
                         <span className={`ws-status-badge ws-status-badge--${document.lifecycle}`}>
                           {lifecycleLabel(document)}
                         </span>
+                        {document.updateState !== "none" ? (
+                          <span className={`ws-status-badge ws-status-badge--${document.updateState}`}>
+                            {document.updateState === "preparing" ? "Preparing" : "Failed"}
+                          </span>
+                        ) : null}
                         {document.versionLabel ? (
                           <span className="ws-version-badge tabular-nums">{document.versionLabel}</span>
                         ) : null}
@@ -160,8 +165,18 @@ export function VaultPanel({
                       </span>
                     </div>
                   )}
-                  {document.lifecycle === "failed" && document.failureMessage ? (
+                  {document.updateState === "preparing" ? (
+                    <p className="ws-empty-text">
+                      New file is preparing. This version stays usable until it is ready.
+                    </p>
+                  ) : null}
+                  {document.failureMessage ? (
                     <p className="ws-doc-failure">{document.failureMessage}</p>
+                  ) : null}
+                  {document.updateState === "failed" ? (
+                    <p className="ws-empty-text">
+                      The new file failed. This version stays usable.
+                    </p>
                   ) : null}
                   <div className="ws-row-actions">
                     {document.brief !== null ? (
