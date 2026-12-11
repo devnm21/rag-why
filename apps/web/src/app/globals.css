@@ -218,3 +218,43 @@ body {
   .ws-ask-button { margin-left: auto; }
   .ws-title-row, .ws-center-scroll, .ws-composer { padding-left: 12px; padding-right: 12px; }
 }
+
+/* Source Inspector (Unit 07). Panel classes are for future shell wiring and
+   do not affect existing workspace layout until mounted. */
+.inspector-panel { display: flex; flex-direction: column; width: 100%; max-width: 100%; min-width: 0; max-height: 100%; background-color: var(--bg-surface); color: var(--text-primary); }
+.inspector-panel--sheet { width: 100%; height: 100dvh; max-height: 100dvh; }
+.inspector-panel--drawer { width: min(440px, 100%); height: 100dvh; max-height: 100dvh; }
+.inspector-panel--pane { width: min(100%, clamp(440px, 38vw, 520px)); flex: 0 0 auto; max-height: 100dvh; }
+.inspector-header { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 16px; border-bottom: 1px solid var(--border-default); min-width: 0; }
+.inspector-header-titles { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.inspector-body { flex: 1 1 auto; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+.inspector-filename { font-size: 0.9375rem; font-weight: 700; color: var(--text-primary); overflow-wrap: anywhere; min-width: 0; }
+.inspector-version-badge { display: inline-flex; align-items: center; flex: 0 0 auto; min-height: 24px; padding: 2px 8px; border-radius: 0.375rem; background-color: var(--state-success-bg); color: var(--state-success); font-family: var(--font-mono), monospace; font-size: 0.75rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.inspector-location { font-family: var(--font-mono), monospace; font-size: 0.8125rem; color: var(--text-muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.inspector-back { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; min-width: 40px; margin-left: auto; padding: 8px 12px; border: 1px solid var(--border-input); border-radius: 0.5rem; background-color: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; }
+.inspector-pair-heading { font-size: 1rem; font-weight: 700; margin: 0; overflow-wrap: anywhere; }
+.inspector-cards { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.inspector-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px; border: 1px solid var(--border-default); border-radius: 0.75rem; background-color: var(--bg-surface); }
+.inspector-card--selected { border-color: var(--border-strong); background-color: var(--bg-subtle); }
+.inspector-card-main { display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 100%; min-width: 0; min-height: 40px; padding: 0; border: 0; background: transparent; color: var(--text-primary); font: inherit; text-align: left; }
+button.inspector-card-main { cursor: pointer; }
+.inspector-card-main--static { cursor: default; }
+.inspector-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.inspector-excerpt { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.inspector-excerpt-label { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-secondary); }
+.inspector-excerpt-text { display: block; padding: 12px; border: 1px solid var(--border-default); border-radius: 0.5rem; background-color: var(--bg-citation-highlight); color: var(--text-primary); font-size: 0.9375rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.inspector-deleted { margin: 0; font-weight: 600; color: var(--text-secondary); overflow-wrap: anywhere; }
+.inspector-missing { margin: 0; padding: 12px; border: 1px solid var(--border-default); border-radius: 0.5rem; background-color: var(--state-abstain-bg); color: var(--state-abstain); overflow-wrap: anywhere; }
+.inspector-open-source { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; min-height: 40px; min-width: 40px; padding: 8px 12px; border: 1px solid var(--border-input); border-radius: 0.5rem; background-color: var(--bg-surface); color: var(--accent-text); font-size: 0.875rem; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.inspector-viewer { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 12px; border: 1px solid var(--border-default); border-radius: 0.75rem; background-color: var(--bg-base); }
+.inspector-viewer-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.inspector-viewer-button { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; padding: 8px; border: 1px solid var(--border-input); border-radius: 0.5rem; background-color: var(--bg-surface); color: var(--text-primary); cursor: pointer; }
+.inspector-viewer-button:disabled { opacity: 0.55; cursor: not-allowed; }
+.inspector-page-readout { font-family: var(--font-mono), monospace; font-size: 0.8125rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.inspector-viewer-status { margin: 0; font-size: 0.875rem; color: var(--text-secondary); }
+.inspector-preview-unavailable { padding: 12px; border: 1px solid var(--border-default); border-radius: 0.5rem; background-color: var(--bg-subtle); min-width: 0; }
+.inspector-preview-title { margin: 0 0 4px; font-weight: 700; color: var(--text-primary); }
+.inspector-preview-body { margin: 0; font-size: 0.875rem; line-height: 1.5; color: var(--text-secondary); overflow-wrap: anywhere; }
+.inspector-canvas-wrap { position: relative; display: block; width: fit-content; max-width: 100%; margin-inline: auto; line-height: 0; }
+.inspector-canvas { display: block; max-width: 100%; height: auto; }
+.inspector-highlight { position: absolute; background-color: var(--bg-citation-highlight); opacity: 0.55; pointer-events: none; }
