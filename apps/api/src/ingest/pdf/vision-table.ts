@@ -1,0 +1,121 @@
+import { ExtractionFailedError } from "../errors.js";
+
+const UNKNOWN_CELL = "unknown";
+const UNKNOWN_TOKENS = new Set(["?", "[unreadable]", "[unknown]", "unknown"]);
+
+export type ParsedTable = {
+  localHeaderCells: readonly string[] | null;
+  /** Full table for embedding context when the page supplies its own header. */
+  markdown: string;
+  /** Citation evidence only; excludes inherited headers from a prior page. */
+  sourceExcerpt: string;
+  headerBlock: string | null;
+};
+
+function normalizeCell(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || UNKNOWN_TOKENS.has(trimmed.toLowerCase())) {
+    return UNKNOWN_CELL;
+  }
+  return trimmed;
+}
+
+function parseTableRow(line: string): string[] {
+  const trimmed = line.trim();
+  const inner = trimmed.replace(/^\|/, "").replace(/\|$/, "");
+  return inner.split("|").map((c) => normalizeCell(c));
+}
+
+function isSeparatorRow(line: string): boolean {
+  const trimmed = line.trim();
+  return /^\|?[\s:-]+\|[\s|:-]+\|?$/.test(trimmed);
+}
+
+export function parseVisionMarkdownTable(
+  markdown: string,
+  inheritedHeaderCells: readonly string[] | null,
+  pageNumber: number,
+): ParsedTable {
+  const lines = markdown
+    .split("\n")
+    .map((l) => l.trimEnd())
+    .filter((l, idx, arr) => !(l.length === 0 && idx === arr.length - 1));
+
+  if (lines.length === 0) {
+    throw new ExtractionFailedError(
+      "invalid_vision_output",
+      true,
+      pageNumber,
+      "Vision table output was empty",
+    );
+  }
+
+  let headerCells: string[] | null = null;
+  let separatorLine: string | null = null;
+  let bodyStart = 0;
+
+  if (lines.length >= 2 && isSeparatorRow(lines[1] ?? "")) {
+    headerCells = parseTableRow(lines[0] ?? "");
+    separatorLine = lines[1] ?? "";
+    bodyStart = 2;
+  } else if (inheritedHeaderCells !== null) {
+    headerCells = [...inheritedHeaderCells];
+    bodyStart = 0;
+    const firstRow = parseTableRow(lines[0] ?? "");
+    if (firstRow.length !== headerCells.length) {
+      throw new ExtractionFailedError(
+        "invalid_vision_output",
+        true,
+        pageNumber,
+        "Body row column count does not match inherited header",
+      );
+    }
+  } else {
+    throw new ExtractionFailedError(
+      "invalid_vision_output",
+      true,
+      pageNumber,
+      "Vision table missing header and separator",
+    );
+  }
+
+  const bodyLines: string[] = [];
+  for (let i = bodyStart; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    if (isSeparatorRow(line)) {
+      throw new ExtractionFailedError(
+        "invalid_vision_output",
+        true,
+        pageNumber,
+        "Unexpected separator row in vision table body",
+      );
+    }
+    const cells = parseTableRow(line);
+    if (cells.length !== headerCells.length) {
+      throw new ExtractionFailedError(
+        "invalid_vision_output",
+        true,
+        pageNumber,
+        "Inconsistent column count in vision table",
+      );
+    }
+    bodyLines.push(`| ${cells.join(" | ")} |`);
+  }
+
+  const headerBlock =
+    separatorLine !== null ? `${lines[0]}\n${separatorLine}` : null;
+
+  const headerLine = `| ${headerCells.join(" | ")} |`;
+  const sepLine = separatorLine ?? `| ${headerCells.map(() => "---").join(" | ")} |`;
+  const fullMarkdown = [headerLine, sepLine, ...bodyLines].join("\n");
+  const bodyOnly = bodyLines.join("\n");
+  const usedInheritedOnly = headerBlock === null && inheritedHeaderCells !== null;
+  const sourceExcerpt = usedInheritedOnly ? bodyOnly : fullMarkdown;
+
+  return {
+    localHeaderCells: headerBlock !== null ? headerCells : null,
+    markdown: fullMarkdown,
+    sourceExcerpt,
+    headerBlock,
+  };
+}
