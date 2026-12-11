@@ -5,13 +5,13 @@ Update this file after every meaningful implementation change.
 ## Current Phase
 
 - **Units 01 and 05 complete** — Database, shared contracts, Better Auth API, and web auth/theme.
-- **Unit 06 shell slice landed** — Protected workspace, vault navigation, overlays, and empty orientation. The unit is not complete: upload, server briefs, update/delete, and chat are still unbuilt.
+- **Unit 06 vault and briefs wired** — Protected workspace, live document reads, mixed uploads, replacement, retry, deletion, and active briefs. Worker-driven readiness and chat complete in their respective units.
 - **Unit 03 extraction slice landed** — `extractAndChunk` for PDF, Markdown, text, and CSV. Queue claim, persistence, embeddings, briefs, and `worker.ts` are still unbuilt.
 - **Unit 02 vault API merged from `4d007d8`** — Replacement-only upload, auth, tenant vault, async blob purge, and locked citation scrub on delete are in this tree (citation-scrub lock follow-up landed on this branch). Combined install keeps `pdfjs-dist` `4.10.38` and `@napi-rs/canvas` `0.1.65` for extraction and adds Unit 02 Azure/busboy dependencies.
 
 ## Current Goal
 
-- Unit 02 citation-scrub lock is done on this branch; parent can integrate. Do not start Unit 04 chat finalization here.
+- Finish the ingestion worker, grounded chat API, and Source Inspector.
 
 ## Completed
 
@@ -28,15 +28,17 @@ Update this file after every meaningful implementation change.
 
 - **Unit 03 extraction slice (2026-12-12)**: `extractAndChunk` in `apps/api/src/ingest` for PDF, Markdown, text, and CSV. PDF evidence stays on one page. Prose is pdfjs reading order (`verbatim`, highlightable). Table structure and sparse image pages render one PNG at a time through `@napi-rs/canvas` 0.1.65 and an injected `VisionExtractor` (`vision_extracted`, not highlightable). Inherited table headers are retrieval context only; a local header wins. Markdown heading paths, original line spans, CSV logical rows, and a 600/800 token split are covered. Follow-up (`t3/table-row-evidence`): vision tables emit row-level pack units (splits on row boundaries, retrieval-only header repeat), mixed `table_structure` pages keep caption/trailing native prose outside the grid y-span, oversized body rows hard-split without column headers on fragments, pdf.js `destroy`/`cleanup`, and regression tests for mixed pages, row packing, and fat rows. Verified `pnpm typecheck`, `pnpm test`, and `pnpm build` in this worktree. **Unit 03 is not complete.** Queue claim, chunk persistence, embeddings, document briefs, and `worker.ts` remain a later slice. No shared-schema or migration change.
 
+- **Unit 06 live vault**: The Unit 02 API now feeds the vault, upload batches, replacement, retry, deletion, and ready briefs. Local browser checks with a disposable database covered uploads, fixture-driven activation, retry, draft retention, and delete. Accepted-version tests cover queued, processing, failed, and activated v2 while v1 stays usable. Integrated typecheck, all 175 tests, and the production build passed. The real upload-to-brief gate depends on the Unit 03 worker.
+
 ## In Progress
-- Unit 06 live vault integration against the Unit 02 API. Spec: `context/specs/06-ui-vault-and-orientation.md`.
 - Unit 03 worker integration (queue claim, persistence, embeddings, briefs, and worker entrypoint).
+- Unit 04 retrieval ranking and evidence checks.
+- Unit 07 Source Inspector.
 
 ## Next Up
 
-- **Unit 02**: cherry-pick or merge citation-scrub lock from this branch before widening `4d007d8` integration if not already included.
 - **Unit 03 remainder**: wire `extractAndChunk` into the ingestion worker. Do not treat the extraction slice as the whole unit.
-- **Unit 06 remainder**: wire the shell to the Unit 02 vault API after the citation-scrub fix.
+- Verify upload-to-brief through the real Unit 03 worker, then connect Unit 07 chat to the vault.
 
 ## Open Questions
 
@@ -59,6 +61,8 @@ Update this file after every meaningful implementation change.
 - **Unit 01 additions**: `active_document_chunks` view filters `documents.active_version_id` + `document_versions.status = 'ready'`. `documents.active_version_id` composite FK uses `ON DELETE NO ACTION` so active versions cannot be deleted until deactivated. Better Auth `session.cookieCache.enabled = false` for immediate sign-out. `BETTER_AUTH_*` + `NEXT_PUBLIC_APP_URL` env validation with dev-only localhost defaults.
 
 ## Caught AI Mistakes
+
+- **Unit 06 replacement progress**: An upload row showed Ready whenever its document's active version was ready. Tracking the accepted version ID makes a pending or failed v2 show its own state while v1 stays askable. Retried rows continue polling their accepted version.
 
 - **Unit 02 public upload transport**: The Next.js external rewrite truncated a supported multipart request at its 10 MiB clone limit and returned HTTP 500. The document route now streams uploads to Express. The exact-version file path keeps its rewrite to preserve `Content-Length` on `HEAD`. Production local smoke passed for a 26,210,304-byte upload, exact 64-byte range, HEAD length, oversized 413, and immediate post-delete 404.
 

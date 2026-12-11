@@ -1,8 +1,8 @@
 # Unit 06 · Workspace shell, navigation, and orientation foundations
 
-## This slice
+## Scope
 
-Build the protected responsive workspace shell, vault navigation, accessible overlay behavior, orientation cards, and explicit scope controls. The live page stays honest with an empty catalog. Document upload, updates, retries, deletes, server briefs, and chat are specified below as the next slice and are not implemented here.
+Build the protected responsive workspace shell, live document vault, accessible overlays, orientation cards, and explicit next-question scope. The vault handles upload, automatic replacement, retry, and hard deletion. Unit 03 supplies ready briefs and Unit 07 supplies chat.
 
 `context/ui-context.md` (Interaction Contracts, 2026-12-12) governs visual and interaction decisions. Older boards `09` are layout reference only. Do not ship version history, Make active, rollback, a right-hand inspector, or a conversation list.
 
@@ -145,7 +145,7 @@ Vault:
 - Wordmark `ViralLens`, label `Document Chat`.
 - Search label `Search documents`, placeholder `Search documents by name`.
 - List heading `Your documents`. Each ready or not-ready row shows `name` and `versionLabel`. A row with a brief also offers `Inspect brief`.
-- Empty catalog: `No documents yet.` and `Documents you add will show up here.` No upload button, dropzone, file input, or limits panel.
+- Empty catalog: show `No documents yet.` alongside the first-upload controls and file limits.
 - Footer: email when present, `ThemeToggle`, `SignOutButton`.
 
 Orientation:
@@ -194,11 +194,11 @@ Pure tests in `workspace-model.test.ts`:
 
 Keep `pnpm --filter @rag/web typecheck`, `pnpm --filter @rag/web test`, and `pnpm --filter @rag/web build` passing. Do not weaken `source-guards.test.ts`.
 
-## Remaining integration (not this slice)
+## Live vault integration
 
 Units 02 and 03 own the contract. Wire these only after that contract is verified. Do not invent client DTOs or call these routes now.
 
-> **Live vault slice (implemented in the web app):** the items below are now wired in `apps/web` against the verified Unit 02 contract — real catalog load through `apps/web/src/lib/api`, per-file check-upload preflight with Update / Keep as separate / Cancel, bounded visible-page polling, retry for latest failed+retryable versions, and delete with the required confirmation copy. Ask remains disabled (Unit 07). Verified with `pnpm --filter @rag/shared build`, `pnpm --filter @rag/web typecheck`, and `pnpm --filter @rag/web test`; no browser verification was run for this slice.
+> **Live vault slice (implemented in the web app):** the items below are now wired in `apps/web` against the verified Unit 02 contract — real catalog load through `apps/web/src/lib/api`, per-file check-upload preflight with Update / Keep as separate / Cancel, bounded visible-page polling, retry for latest failed+retryable versions, and delete with the required confirmation copy. Ask remains disabled (Unit 07). Verified with web typecheck and tests. Browser checks against the local Unit 02 API used a disposable database and fixture-driven activation. Verification against real worker activation follows Unit 03.
 
 - Preflight `POST /api/documents/check-upload` before any store: normalized filename stem, size `<= 25 MB`, page count `<= 150`, password-protected PDFs rejected with `This PDF is password-protected. Choose an unlocked copy.`
 - One file per multipart request, taken from a user-selected batch. Each file reports its own `Preparing` / `Ready` / `Failed` outcome. Ready files stay usable while others finish.
@@ -210,7 +210,7 @@ Units 02 and 03 own the contract. Wire these only after that contract is verifie
 - Server-backed briefs replace the empty catalog: summary, type, effective date, page label, and starter questions for the active ready version only.
 - Unit 07 adds chat send, streaming, citation pills, and the Source Inspector. `Ask` stays disabled until that send handler exists.
 
-## Acceptance for this slice
+## Acceptance
 
 - Authenticated `/workspace` shows the shell, empty vault, empty briefs, empty scope, disabled `Ask`, theme toggle, and sign-out.
 - Session failure and anonymous redirect behave as in Unit 05.
