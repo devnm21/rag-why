@@ -12,3 +12,4 @@ export type HealthResponse = z.infer<typeof HealthResponseSchema>;
 
 export * from "./schemas.js";
 export * from "./documents.js";
+export * from "./conversations.js";

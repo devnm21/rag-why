@@ -11,16 +11,27 @@ export function requireUuidParam(value: string, _label: string): string {
   return parsed.data;
 }
 
+export function requireConversationUuid(value: string): string {
+  const parsed = uuidSchema.safeParse(value);
+  if (!parsed.success) {
+    throw new AppHttpError(404, "NOT_FOUND", "Conversation not found");
+  }
+  return parsed.data;
+}
+
 export function parseRouteIds(
   params: Record<string, string | string[] | undefined>,
-  keys: { documentId?: string; versionId?: string },
-): { documentId?: string; versionId?: string } {
-  const result: { documentId?: string; versionId?: string } = {};
+  keys: { documentId?: string; versionId?: string; conversationId?: string },
+): { documentId?: string; versionId?: string; conversationId?: string } {
+  const result: { documentId?: string; versionId?: string; conversationId?: string } = {};
   if (keys.documentId) {
     result.documentId = requireUuidParam(routeParam(params, keys.documentId), keys.documentId);
   }
   if (keys.versionId) {
     result.versionId = requireUuidParam(routeParam(params, keys.versionId), keys.versionId);
+  }
+  if (keys.conversationId) {
+    result.conversationId = requireConversationUuid(routeParam(params, keys.conversationId));
   }
   return result;
 }

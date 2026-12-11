@@ -186,6 +186,9 @@ export const messages = pgTable(
     content: text("content").notNull(),
     citations: jsonb("citations"),
     answerStatus: answerStatusEnum("answer_status"),
+    clientTurnKey: uuid("client_turn_key"),
+    attemptId: uuid("attempt_id"),
+    attemptDeadline: timestamp("attempt_deadline", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -195,6 +198,23 @@ export const messages = pgTable(
       columns: [table.conversationId, table.userId],
       foreignColumns: [conversations.id, conversations.userId],
     }).onDelete("cascade"),
+    uniqueIndex("messages_user_conversation_turn_user_unique")
+      .on(table.userId, table.conversationId, table.clientTurnKey)
+      .where(sql`${table.role} = 'user' AND ${table.clientTurnKey} IS NOT NULL`),
+    uniqueIndex("messages_user_conversation_turn_assistant_unique")
+      .on(table.userId, table.conversationId, table.clientTurnKey)
+      .where(sql`${table.role} = 'assistant' AND ${table.clientTurnKey} IS NOT NULL`),
+    uniqueIndex("messages_one_running_attempt_per_conversation_unique")
+      .on(table.conversationId)
+      .where(sql`${table.role} = 'assistant' AND ${table.answerStatus} IS NULL`),
+    uniqueIndex("messages_attempt_id_unique")
+      .on(table.attemptId)
+      .where(sql`${table.attemptId} IS NOT NULL`),
+    index("messages_conversation_user_created_idx").on(
+      table.conversationId,
+      table.userId,
+      table.createdAt,
+    ),
   ],
 );
 

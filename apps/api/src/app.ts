@@ -10,6 +10,7 @@ import { errorMiddleware } from "./http/error-middleware.js";
 import { AppHttpError } from "./http/errors.js";
 import { createTestRoutes } from "./routes/test-routes.js";
 import { createDocumentRoutes } from "./routes/documents.js";
+import { createConversationRoutes } from "./routes/conversations.js";
 import type { PublishIngestFn } from "./documents/publish-ingest.js";
 import { createStorageServices, type StorageServices } from "./storage/services.js";
 
@@ -59,6 +60,15 @@ export function createApp(options: CreateAppOptions = {}): Express {
       appEnv,
       storage,
       ...(options.publishIngest ? { publishIngest: options.publishIngest } : {}),
+    }),
+  );
+
+  app.use(
+    "/api/conversations",
+    createConversationRoutes({
+      db: database,
+      auth,
+      appEnv,
     }),
   );
 
