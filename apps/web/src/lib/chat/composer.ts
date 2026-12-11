@@ -42,6 +42,9 @@ export function resolveRetryScope(input: {
     if (stored.length > 0) {
       return { kind: "ready", scopeDocumentIds: stored };
     }
+    // Known scope, nothing in it still ready: ask the user to re-select
+    // rather than silently substituting the composer selection.
+    return { kind: "needs-selection" };
   }
   const composer = input.composerSelectionIds.filter((id) => ready.has(id));
   if (composer.length > 0) {

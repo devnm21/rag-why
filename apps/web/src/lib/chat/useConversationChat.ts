@@ -10,6 +10,7 @@ import {
 } from "../api/conversations";
 import { decideReconcile } from "./reconcile";
 import { runAcceptedTurnStream } from "./sendTurn";
+import { isEpochCurrent, nextEpoch } from "./sessionEpoch";
 import type { ProgressStage } from "./sse";
 import {
   isConversationId,
@@ -45,6 +46,7 @@ export function useConversationChat(options?: UseConversationChatOptions) {
   const [busyTurnKey, setBusyTurnKey] = useState<string | null>(null);
 
   const conversationIdRef = useRef<string | null>(null);
+  const epochRef = useRef(0);
   const turnsRef = useRef<readonly ChatTurnView[]>([]);
   const inFlightRef = useRef(false);
   /** Explicit ready scope sent this session, keyed by clientTurnKey. Never persisted. */
@@ -57,21 +59,35 @@ export function useConversationChat(options?: UseConversationChatOptions) {
     turnsRef.current = turns;
   }, [turns]);
 
-  const handleUnauthorized = useCallback((error: unknown): boolean => {
-    if (!isConversationUnauthorized(error)) {
-      return false;
-    }
-    conversationIdRef.current = null;
-    turnsRef.current = [];
-    scopeByTurnKeyRef.current.clear();
-    deletedDocumentIdsRef.current.clear();
-    setConversationId(null);
-    setTurns([]);
-    setSendError(null);
-    setThreadError(null);
-    callbacksRef.current?.onUnauthorized?.();
-    return true;
+  const isCurrent = useCallback(
+    (capturedEpoch: number) => isEpochCurrent(capturedEpoch, epochRef.current),
+    [],
+  );
+  const bumpEpoch = useCallback(() => {
+    epochRef.current = nextEpoch(epochRef.current);
   }, []);
+
+  const handleUnauthorized = useCallback(
+    (error: unknown): boolean => {
+      if (!isConversationUnauthorized(error)) {
+        return false;
+      }
+      bumpEpoch();
+      conversationIdRef.current = null;
+      turnsRef.current = [];
+      scopeByTurnKeyRef.current.clear();
+      deletedDocumentIdsRef.current.clear();
+      setConversationId(null);
+      setTurns([]);
+      setSendError(null);
+      setThreadError(null);
+      setBusyTurnKey(null);
+      setLoadingConversation(false);
+      callbacksRef.current?.onUnauthorized?.();
+      return true;
+    },
+    [bumpEpoch],
+  );
 
   const applyDetail = useCallback((detail: ConversationDetail) => {
     let views = turnViewsFromDetail(detail);
@@ -88,25 +104,28 @@ export function useConversationChat(options?: UseConversationChatOptions) {
       if (!isConversationId(id)) {
         return false;
       }
+      const epoch = epochRef.current;
       setLoadingConversation(true);
       setThreadError(null);
       try {
         const detail = await getConversation(id);
+        if (!isCurrent(epoch)) return false;
         conversationIdRef.current = detail.id;
         setConversationId(detail.id);
         applyDetail(detail);
         return true;
       } catch (error) {
+        if (!isCurrent(epoch)) return false;
         if (handleUnauthorized(error)) {
           return false;
         }
         setThreadError(errorMessage(error));
         return false;
       } finally {
-        setLoadingConversation(false);
+        if (isCurrent(epoch)) setLoadingConversation(false);
       }
     },
-    [applyDetail, handleUnauthorized],
+    [applyDetail, handleUnauthorized, isCurrent],
   );
 
   const refetchDetail = useCallback(async (): Promise<ConversationDetail | null> => {
@@ -119,10 +138,12 @@ export function useConversationChat(options?: UseConversationChatOptions) {
 
   const reconcileIntoView = useCallback(
     async (clientTurnKey: string, interruptedHint: boolean) => {
+      const epoch = epochRef.current;
       let detail: ConversationDetail | null;
       try {
         detail = await refetchDetail();
       } catch (error) {
+        if (!isCurrent(epoch)) return;
         if (handleUnauthorized(error)) {
           return;
         }
@@ -135,6 +156,7 @@ export function useConversationChat(options?: UseConversationChatOptions) {
         );
         return;
       }
+      if (!isCurrent(epoch)) return;
       if (detail === null) {
         return;
       }
@@ -144,13 +166,12 @@ export function useConversationChat(options?: UseConversationChatOptions) {
         // Keep the locally known question; show Check again, never a fake answer.
         setTurns((previous) => {
           const known = previous.find((turn) => turn.clientTurnKey === clientTurnKey);
-          const reconciled = views.find((turn) => turn.clientTurnKey === clientTurnKey);
           if (!known) {
             return previous;
           }
           const merged: ChatTurnView = {
             ...known,
-            phase: reconciled?.phase === "running" ? "running" : "couldnt-check",
+            phase: "couldnt-check",
             answer: null,
           };
           return previous.map((turn) =>
@@ -159,7 +180,7 @@ export function useConversationChat(options?: UseConversationChatOptions) {
         });
       }
     },
-    [applyDetail, handleUnauthorized, refetchDetail],
+    [applyDetail, handleUnauthorized, isCurrent, refetchDetail],
   );
 
   const patchTurn = useCallback((clientTurnKey: string, patch: Partial<ChatTurnView>) => {
@@ -173,6 +194,7 @@ export function useConversationChat(options?: UseConversationChatOptions) {
   async function runStreamForTurn(
     clientTurnKey: string,
     response: Response,
+    epoch: number,
   ): Promise<RetryOutcome> {
     const id = conversationIdRef.current;
     if (id === null) {
@@ -195,6 +217,7 @@ export function useConversationChat(options?: UseConversationChatOptions) {
         },
         {
           onAccepted: (attemptId) => {
+            if (!isCurrent(epoch)) return;
             patchTurn(clientTurnKey, {
               phase: "in-progress",
               stage: "retrieving",
@@ -202,12 +225,15 @@ export function useConversationChat(options?: UseConversationChatOptions) {
             });
           },
           onStage: (stage: ProgressStage) => {
+            if (!isCurrent(epoch)) return;
             patchTurn(clientTurnKey, { phase: "in-progress", stage });
           },
         },
       );
+      if (!isCurrent(epoch)) return "failed";
       if (decision.kind === "saved") {
         const detail = await refetchDetail().catch(() => null);
+        if (!isCurrent(epoch)) return "failed";
         if (detail !== null) {
           applyDetail(detail);
         } else {
@@ -224,10 +250,14 @@ export function useConversationChat(options?: UseConversationChatOptions) {
         patchTurn(clientTurnKey, { phase: "interrupted", stage: null, answer: null });
         return "accepted";
       }
+      if (decision.kind === "running") {
+        patchTurn(clientTurnKey, { phase: "running", stage: null, answer: null });
+        return "accepted";
+      }
       patchTurn(clientTurnKey, { phase: "couldnt-check", stage: null, answer: null });
       return "accepted";
     } finally {
-      setBusyTurnKey(null);
+      if (isCurrent(epoch)) setBusyTurnKey(null);
     }
   }
 
@@ -243,6 +273,7 @@ export function useConversationChat(options?: UseConversationChatOptions) {
       if (question === "" || input.scopeDocumentIds.length === 0) {
         return "failed";
       }
+      const epoch = epochRef.current;
       inFlightRef.current = true;
       setSendError(null);
       const clientTurnKey = crypto.randomUUID();
@@ -251,6 +282,7 @@ export function useConversationChat(options?: UseConversationChatOptions) {
       try {
         if (conversationIdRef.current === null) {
           const created = await createConversation();
+          if (!isCurrent(epoch)) return "failed";
           conversationIdRef.current = created.conversation.id;
           setConversationId(created.conversation.id);
           createdConversation = true;
@@ -278,6 +310,7 @@ export function useConversationChat(options?: UseConversationChatOptions) {
             scopeDocumentIds: scope,
           });
         } catch (error) {
+          if (!isCurrent(epoch)) return "failed";
           // Pre-stream failure (e.g. route absent): remove the optimistic
           // turn, keep the composer draft and scope exactly as they were.
           turnsRef.current = turnsRef.current.filter(
@@ -291,10 +324,12 @@ export function useConversationChat(options?: UseConversationChatOptions) {
           }
           return "failed";
         }
+        if (!isCurrent(epoch)) return "failed";
         scopeByTurnKeyRef.current.set(clientTurnKey, scope);
-        const outcome = await runStreamForTurn(clientTurnKey, response);
+        const outcome = await runStreamForTurn(clientTurnKey, response, epoch);
         return outcome === "accepted" ? "accepted" : "failed";
       } catch (error) {
+        if (!isCurrent(epoch)) return "failed";
         if (!handleUnauthorized(error)) {
           if (!createdConversation) {
             setSendError(
@@ -309,7 +344,7 @@ export function useConversationChat(options?: UseConversationChatOptions) {
         inFlightRef.current = false;
       }
     },
-    [handleUnauthorized, patchTurn],
+    [handleUnauthorized, isCurrent, patchTurn],
   );
 
   const retryTurn = useCallback(
@@ -324,6 +359,7 @@ export function useConversationChat(options?: UseConversationChatOptions) {
       if (id === null || input.scopeDocumentIds.length === 0) {
         return "needs-selection";
       }
+      const epoch = epochRef.current;
       inFlightRef.current = true;
       setSendError(null);
       const scope = [...input.scopeDocumentIds];
@@ -341,19 +377,21 @@ export function useConversationChat(options?: UseConversationChatOptions) {
             scopeDocumentIds: scope,
           });
         } catch (error) {
+          if (!isCurrent(epoch)) return "failed";
           patchTurn(input.clientTurnKey, { phase: "interrupted", stage: null });
           if (!handleUnauthorized(error)) {
             setSendError(errorMessage(error));
           }
           return "failed";
         }
+        if (!isCurrent(epoch)) return "failed";
         scopeByTurnKeyRef.current.set(input.clientTurnKey, scope);
-        return await runStreamForTurn(input.clientTurnKey, response);
+        return await runStreamForTurn(input.clientTurnKey, response, epoch);
       } finally {
         inFlightRef.current = false;
       }
     },
-    [handleUnauthorized, patchTurn],
+    [handleUnauthorized, isCurrent, patchTurn],
   );
 
   const checkAgain = useCallback(
@@ -372,23 +410,27 @@ export function useConversationChat(options?: UseConversationChatOptions) {
 
   /** Refetch authoritative detail (after delete / exact-source missing) and re-apply tombstones. */
   const reconcileConversation = useCallback(async (): Promise<void> => {
+    const epoch = epochRef.current;
     try {
       const detail = await refetchDetail();
+      if (!isCurrent(epoch)) return;
       if (detail !== null) {
         applyDetail(detail);
       }
     } catch (error) {
+      if (!isCurrent(epoch)) return;
       if (!handleUnauthorized(error)) {
         setThreadError(errorMessage(error));
       }
     }
-  }, [applyDetail, handleUnauthorized, refetchDetail]);
+  }, [applyDetail, handleUnauthorized, isCurrent, refetchDetail]);
 
   const storedScopeFor = useCallback((clientTurnKey: string): readonly string[] | null => {
     return scopeByTurnKeyRef.current.get(clientTurnKey) ?? null;
   }, []);
 
   const resetChat = useCallback(() => {
+    bumpEpoch();
     conversationIdRef.current = null;
     turnsRef.current = [];
     scopeByTurnKeyRef.current.clear();
@@ -398,7 +440,8 @@ export function useConversationChat(options?: UseConversationChatOptions) {
     setSendError(null);
     setThreadError(null);
     setBusyTurnKey(null);
-  }, []);
+    setLoadingConversation(false);
+  }, [bumpEpoch]);
 
   return {
     conversationId,

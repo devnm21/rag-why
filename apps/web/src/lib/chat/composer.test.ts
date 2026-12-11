@@ -62,14 +62,14 @@ describe("resolveRetryScope", () => {
     ).toEqual({ kind: "ready", scopeDocumentIds: [B] });
   });
 
-  it("falls back to composer selection when no stored id is still ready", () => {
+  it("needs selection when a known stored scope has no ready id left", () => {
     expect(
       resolveRetryScope({
         storedScopeDocumentIds: [C],
         readyDocumentIds: [A],
         composerSelectionIds: [A],
       }),
-    ).toEqual({ kind: "ready", scopeDocumentIds: [A] });
+    ).toEqual({ kind: "needs-selection" });
   });
 });
 

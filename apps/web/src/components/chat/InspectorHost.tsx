@@ -58,6 +58,7 @@ export function InspectorHost({
         selectedVersionId={selectedVersionId}
         onSelectSource={onSelectSource}
         onExactSourceMissing={onExactSourceMissing}
+        onClose={onClose}
       />
     </OverlayDialog>
   );

@@ -181,7 +181,7 @@ describe("reconcile decisions", () => {
 
   it("never fabricates an answer from a running or null-answer turn", () => {
     expect(decideReconcile(detailWith({ status: "running", answer: null }), TURN_KEY).kind).toBe(
-      "couldnt-check",
+      "running",
     );
     expect(
       decideReconcile(detailWith({ status: "answered", answer: null }), TURN_KEY).kind,
@@ -197,6 +197,10 @@ describe("reconcile decisions", () => {
         interruptedHint: true,
       }).kind,
     ).toBe("interrupted");
+    // A saved answer still wins over an interrupted hint.
+    expect(
+      decideReconcile(detailWith(), TURN_KEY, { interruptedHint: true }).kind,
+    ).toBe("saved");
   });
 
   it("is couldnt-check when the turn is absent or the fetch fails", async () => {
@@ -246,6 +250,8 @@ describe("reconcile decisions", () => {
       { conversationId: CONVERSATION_ID, clientTurnKey: TURN_KEY },
       fetchDetail,
     );
-    expect(decision.kind).toBe("couldnt-check");
+    // The fetched detail is authoritative and still running: a running
+    // decision (no fabricated answer), not couldn't-check.
+    expect(decision.kind).toBe("running");
   });
 });

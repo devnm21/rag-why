@@ -17,6 +17,7 @@ const SAVED_STATUSES: readonly SavedAnswerStatus[] = [
  */
 export type ReconcileDecision =
   | { kind: "saved"; turn: ConversationTurn }
+  | { kind: "running"; turn: ConversationTurn }
   | { kind: "interrupted"; turn: ConversationTurn | null }
   | { kind: "couldnt-check" };
 
@@ -38,6 +39,9 @@ export function decideReconcile(
   }
   if (turn.status === "interrupted" || options?.interruptedHint === true) {
     return { kind: "interrupted", turn };
+  }
+  if (turn.status === "running" && turn.answer === null) {
+    return { kind: "running", turn };
   }
   return { kind: "couldnt-check" };
 }
