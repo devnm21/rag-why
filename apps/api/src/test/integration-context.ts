@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { BlobServiceClient } from "@azure/storage-blob";
+import { QueueClient } from "@azure/storage-queue";
 import { createAuth } from "../auth/auth.js";
 import { createApp, type CreateAppOptions } from "../app.js";
-import { loadEnv } from "../config/env.js";
+import { loadEnv, type AppEnv } from "../config/env.js";
 import { createDb, createPool } from "../db/index.js";
 import { runMigrations } from "../db/migrate.js";
 import { createStorageServices, type StorageServices } from "../storage/services.js";
@@ -26,19 +27,27 @@ export type IntegrationTestContext = {
   pool: pg.Pool;
   db: ReturnType<typeof createDb>;
   app: ReturnType<typeof createApp>;
-  appEnv: ReturnType<typeof loadEnv>;
+  appEnv: AppEnv;
   storage: StorageServices;
+  ingestQueueName: string;
+  blobDeleteQueueName: string;
+  containerName: string;
   dispose: () => Promise<void>;
 };
 
+export type IntegrationContextOptions = Pick<CreateAppOptions, "publishIngest"> & {
+  envOverrides?: Record<string, string | number | undefined>;
+  storageOverrides?: Partial<StorageServices>;
+};
+
 export async function createIntegrationTestContext(
-  options: Pick<CreateAppOptions, "publishIngest"> = {},
+  options: IntegrationContextOptions = {},
 ): Promise<IntegrationTestContext> {
   const suffix = randomUUID().replace(/-/g, "").slice(0, 12);
   const dbName = `rag_why_test_${suffix}`;
   const containerName = `documents-test-${suffix}`;
-  const ingestQueue = `document-ingest-test-${suffix}`;
-  const blobDeleteQueue = `blob-delete-test-${suffix}`;
+  const ingestQueueName = `document-ingest-test-${suffix}`;
+  const blobDeleteQueueName = `blob-delete-test-${suffix}`;
   let disposing = false;
 
   const adminPool = new pg.Pool({ connectionString: ADMIN_DATABASE_URL });
@@ -69,7 +78,7 @@ export async function createIntegrationTestContext(
 
   const db = createDb(pool);
   const connectionString = "UseDevelopmentStorage=true";
-  const appEnv = loadEnv({
+  const envInput: Record<string, string | number | undefined> = {
     NODE_ENV: "test",
     DATABASE_URL: databaseUrl,
     BETTER_AUTH_SECRET: TEST_BETTER_AUTH_SECRET,
@@ -77,11 +86,13 @@ export async function createIntegrationTestContext(
     NEXT_PUBLIC_APP_URL: TEST_ORIGIN,
     AZURE_STORAGE_CONNECTION_STRING: connectionString,
     AZURE_STORAGE_CONTAINER_NAME: containerName,
-    AZURE_INGEST_QUEUE_NAME: ingestQueue,
-    AZURE_BLOB_DELETE_QUEUE_NAME: blobDeleteQueue,
-  });
+    AZURE_INGEST_QUEUE_NAME: ingestQueueName,
+    AZURE_BLOB_DELETE_QUEUE_NAME: blobDeleteQueueName,
+    ...options.envOverrides,
+  };
+  const appEnv = loadEnv(envInput as Record<string, string>);
 
-  const storage = createStorageServices(appEnv);
+  const storage = createStorageServices(appEnv, options.storageOverrides);
   await storage.blobs.ensureContainer();
   await storage.ingestQueue.ensureQueue();
   await storage.blobDeleteQueue.ensureQueue();
@@ -104,15 +115,18 @@ export async function createIntegrationTestContext(
     app,
     appEnv,
     storage,
+    ingestQueueName,
+    blobDeleteQueueName,
+    containerName,
     dispose: async () => {
       disposing = true;
       await pool.end();
-      try {
-        const service = BlobServiceClient.fromConnectionString(connectionString);
-        await service.getContainerClient(containerName).deleteIfExists();
-      } catch {
-        // best-effort test container cleanup
-      }
+      const service = BlobServiceClient.fromConnectionString(connectionString);
+      await service.getContainerClient(containerName).deleteIfExists().catch(() => undefined);
+      const ingestClient = new QueueClient(connectionString, ingestQueueName);
+      const deleteClient = new QueueClient(connectionString, blobDeleteQueueName);
+      await ingestClient.deleteIfExists().catch(() => undefined);
+      await deleteClient.deleteIfExists().catch(() => undefined);
       await adminPool.query(
         `SELECT pg_terminate_backend(pid)
          FROM pg_stat_activity

@@ -1,9 +1,7 @@
-import { DocumentIngestMessageSchema, parseQueueBody } from "../storage/queues.js";
+import { DocumentIngestMessageSchema, parseQueueBody, parseQueueBodyRaw } from "../storage/queues.js";
 import type { IngestQueue } from "../storage/queues.js";
 
-export async function drainIngestMessages(queue: IngestQueue): Promise<
-  Array<ReturnType<typeof DocumentIngestMessageSchema.parse>>
-> {
+export async function drainIngestMessages(queue: IngestQueue) {
   const messages = await queue.receiveBatch(32);
   const parsed = [];
   for (const message of messages) {
@@ -21,3 +19,5 @@ export async function drainIngestMessages(queue: IngestQueue): Promise<
   }
   return parsed;
 }
+
+export { parseQueueBodyRaw };

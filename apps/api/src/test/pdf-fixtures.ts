@@ -1,3 +1,5 @@
+import { encryptPdfBuffer } from "./pdf-encrypt.js";
+
 function buildPdf(objectBodies: string[]): Buffer {
   const chunks: string[] = ["%PDF-1.4\n"];
   const objectOffsets: number[] = [];
@@ -31,13 +33,14 @@ export function corruptPdfBuffer(): Buffer {
 }
 
 export function encryptedPdfBuffer(): Buffer {
-  const id = "a".repeat(32);
-  return buildPdf([
+  const label = "% locked";
+  const plain = buildPdf([
     "1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj",
-    `2 0 obj<< /Type /Pages /Kids [3 0 R] /Count 1 >>endobj`,
-    "3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>endobj",
-    "4 0 obj<< /Filter /Standard /V 1 /R 2 /Length 0 /P -4 /O (owner) /U (user) >>endobj",
+    "2 0 obj<< /Type /Pages /Kids [3 0 R] /Count 1 >>endobj",
+    "3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R >>endobj",
+    `4 0 obj<< /Length ${Buffer.byteLength(label)} >>stream\n${label}\nendstream\nendobj`,
   ]);
+  return encryptPdfBuffer(plain.toString("binary"));
 }
 
 export function multiPagePdfBuffer(pages: number): Buffer {
