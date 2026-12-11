@@ -1,17 +1,22 @@
-export default function HomePage() {
+import { redirect } from "next/navigation";
+import { AuthShell } from "../components/auth/AuthShell";
+import { decideRoute } from "../lib/auth/routing";
+import { getSessionProbe } from "../lib/auth/session";
+import { getServerTheme } from "../lib/theme-server";
+import { SessionFailurePanel } from "../components/ui/SessionFailurePanel";
+
+export const dynamic = "force-dynamic";
+
+export default async function HomePage() {
+  const session = await getSessionProbe();
+  const decision = decideRoute("/", session.status);
+  if (decision.kind === "redirect") {
+    redirect(decision.to);
+  }
+  const theme = await getServerTheme();
   return (
-    <main className="min-h-dvh flex items-center justify-center bg-[var(--bg-base)] p-6">
-      <div className="max-w-md w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-6">
-        <p className="font-mono text-xs text-[var(--text-muted)] uppercase tracking-wider">
-          rag-why · boilerplate ready
-        </p>
-        <h1 className="mt-2 text-xl font-semibold text-[var(--text-primary)]">
-          ViralLens Document Chat
-        </h1>
-        <p className="mt-2 text-[15px] leading-relaxed text-[var(--text-secondary)]">
-          Monorepo boilerplate initialized (`@rag/web`, `@rag/api`, `@rag/shared`). Ready to begin Unit 01 when instructed.
-        </p>
-      </div>
-    </main>
+    <AuthShell theme={theme}>
+      <SessionFailurePanel />
+    </AuthShell>
   );
 }

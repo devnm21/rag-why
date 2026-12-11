@@ -4,11 +4,11 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-- Unit 05 (web theme and auth) is in progress on this checkout. Unit 01's Better Auth API is being built in parallel and is not integrated here.
+- Unit 05 (web theme and auth) app code is implemented on this checkout (`t3/web-theme-email-auth`). Unit 01's Better Auth API is being built in parallel and is not integrated here; live auth checks are deferred until a real Unit 01 server is available.
 
 ## Current Goal
 
-- Ship the Unit 05 web screens against the agreed public Better Auth contract. Live signup, sign-in, persistence, and sign-out still need a real Unit 01 API.
+- Merge Unit 05, then repeat live signup, invalid credentials, session persistence, and sign-out against a real Unit 01 API. Those checks were not run in this checkout and are not claimed.
 
 ## Completed
 
@@ -17,14 +17,20 @@ Update this file after every meaningful implementation change.
 - Scaffolded clean monorepo boilerplate (`pnpm-workspace.yaml`, `docker-compose.yml`, `packages/shared`, `apps/api` Express + worker entrypoints, `apps/web` Next.js + Tailwind + `ui-context.md` CSS variables).
 - Created full Penpot design set for ViralLens Document Chat via Penpot MCP (local server, session `3cpjflprpj`): token set `rag-why` (26 color/radius tokens from `ui-context.md`) + 9 boards across 8 pages — Tokens/Components, Auth, Workspace empty vault, Orientation (Document Briefs), Grounded chat w/ citations+table, Trust States (abstained/conflict/processing/failed/superseded), Source Inspector, Upload replace-as-v2 modal + version history, Mobile chat + inspector sheet. Rebuildable scripts + PNG exports in `design/penpot/` (`README.md` documents the flow and Plugin API gotchas). Geist is not bundled in Penpot, so Inter + IBM Plex Mono are used (spec fallbacks). Follow-up variants added: `08 · Dark Mode` (4 boards), `09 · Tablet` (rail portrait, inspector overlay, landscape), `10 · Processing & Empty States` (ingest pipeline detail, no-docs-in-scope, brief-generation skeletons), and `11 · Prototype Flow` (SVG-copy boards wired with 17 hotspot click interactions: Auth→Orientation→Chat→Inspector, inspector ×→back, upload Replace→Chat / Keep→Orientation).
 - Applied 2026-12-12 design-review revisions: new Penpot page `12 · Revised Handoff` (9 boards: signup+credential-error auth, first-upload with limits beside chooser + plain-language data handling, simple per-file Preparing/mixed-batch outcomes, Document briefs with search + New chat + scope-beside-composer, chat with per-turn scope line + citation on the table + streaming/interrupted-retry/abstained/conflict-both-sources states, version-activation own surface with Make active, deletion confirmation stating historical-chat effect + Source-deleted state, inspector with filename+version+location/Open source/preview-failure fallback/MD-TXT-CSV locations, 320px mobile with keyboard + table scroll region) and prototype v2 on page 11 (signup→upload→Preparing→briefs→chat→table citation→inspector→back, 15 hotspot interactions, upload branch). Contracts + AA token corrections (light muted `#78766F` 4.24:1 → `#625F55`; dark accent split fill `#35619E` / text `#7FA6D9`) recorded in `context/ui-context.md` (§ Contrast Corrections, § Interaction Contracts). Pages 01–10 kept as reference; page 12 + prototype v2 are the handoff source of truth.
+- **Unit 05 implemented** (`apps/web` only): theme system and email auth screens per `context/specs/05-ui-theme-and-auth.md`, with `better-auth@1.7.30` pinned exactly, `vitest@^3.0.7` added as a web devDependency, and node-environment Vitest coverage for the session interpreter, routing table, error mapping, password/email validation, theme cookie parsing, and shipped-source guards. Lockfile updated by the install.
 
 ## In Progress
 
-- **Unit 05** spec is written in `context/specs/05-ui-theme-and-auth.md`. App code is not in this checkout yet. Web typecheck, build, and unit tests have not been run for this unit. Full-stack auth has not been verified, because this checkout has no Better Auth server.
+- **Unit 05** (implemented in this checkout): Light/Dark theme (cookie `rag_theme`, server-rendered `data-theme`, blocking first-paint script, toggle on auth and workspace), `--border-input` tokens (`#82807A` light / `#8B8776` dark) with `color-scheme`, server session probe (`GET /api/auth/get-session`, raw `Cookie` forwarded, `no-store`, 5s timeout, token never returned), fixed routing decisions for `/`, `/sign-in`, `/sign-up`, `/workspace`, and accessible sign-in/create-account/sign-out forms calling the real `better-auth/react` client (`better-auth` pinned exactly `1.7.30`; `vitest` `^3.0.7` devDependency, node environment). Verification commands actually run in this checkout:
+  - `pnpm --filter @rag/web typecheck` — exit 0, no errors.
+  - `pnpm --filter @rag/web test` — exit 0, 6 test files passed, 62 tests passed.
+  - `pnpm --filter @rag/web build` — exit 0; `/`, `/sign-in`, `/sign-up`, `/workspace` all dynamic.
+  - Production smoke on port 3100 (server stopped afterwards): `curl -b "rag_theme=dark" /sign-in` showed `data-theme="dark"`, the light-switch label, and the session-failure panel (API down); `curl /workspace` and `curl /` each returned HTTP 200 with no redirect and the failure panel. An in-app browser screenshot was attempted but no browser was attached to this session, so no visual/browser check is claimed.
+  - Live signup, invalid-credentials handling, session persistence across reload, sign-out, and protected navigation against a real API were **not** run and remain deferred.
 
 ## Next Up
 
-- Finish Unit 05 app code, then run `@rag/web` typecheck, unit tests, and build. Repeat live signup, invalid credentials, session persistence, sign-out, and protected navigation once a real Unit 01 API is merged.
+- Merge Unit 05, verify the auth layout/theme toggle in a browser, then repeat live signup, invalid credentials, session persistence, sign-out, and protected navigation once a real Unit 01 API is merged.
 - **Unit 01**: Shared Contracts, `pgvector` Schema & `Better Auth` Foundation (`01-db-and-better-auth.md`) — parallel, not in this checkout.
 - **Unit 02**: Document Vault, Versioning, `Make active` Rollback & Hard Delete API (`02-document-vault-api.md`).
 
