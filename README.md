@@ -59,14 +59,31 @@ For custom local Postgres credentials that require URL encoding, set a matching 
 - Compose supplies **local-only** auth defaults (`BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL` aimed at `http://localhost:3000`). Use separate secrets for production.
 - **To prepare documents**, set `AZURE_OPENAI_ENDPOINT` and `AZURE_OPENAI_API_KEY`, or set `OPENAI_API_KEY`, in the shell or local `.env`. Run `docker compose up -d api ingest-worker` to apply provider settings. With no provider configured, auth and uploads work and documents remain queued.
 
-## Architecture pointer
+## Architecture
 
-- Six-file context: `context/project-overview.md`, `context/architecture.md`, `context/specs/08-deploy-and-submission.md`
-- Two images: `Dockerfile.web` (Next standalone) and `Dockerfile.api` (API + workers + migrate + bootstrap commands)
+- Next.js serves the workspace and proxies same-origin requests to Express. Better Auth sessions identify the owner for PostgreSQL and exact-version file reads.
+- The ingest worker reads from Azure Queue Storage, prepares the uploaded blob, and publishes searchable chunks, the brief, and the active version in one PostgreSQL transaction. Local Compose uses Azurite for the same SDK calls.
+- Chat searches the explicitly selected ready documents with pgvector and PostgreSQL full-text search. The API streams progress and commits validated answers with their original citation snapshots. The browser then loads the saved answer.
+- [AGENTS.md](AGENTS.md) links the six context files. The [build plan](context/specs/00-build-plan.md) contains unit specs and verification gates. The [progress tracker](context/progress-tracker.md#caught-ai-mistakes) records issues found during AI-assisted implementation, including the upload rewrite limit and the concurrent citation scrub race.
+
+## Product boundaries
+
+- A replacement becomes current when preparation succeeds. Earlier citations retain their original file and page. The vault offers automatic updates without version history or rollback controls.
+- The evidence gate releases supported source spans and table cells. Ambiguous evidence produces an abstention. Vision evidence is labeled **Extracted text**. The local eval uses deterministic fixtures, so production model quality needs its own PDF acceptance run.
+- Deletion removes retrieval and file access and scrubs citation excerpts in the same transaction. A worker purges the blobs asynchronously. Azure account retention settings determine whether Azure retains deleted bytes after that operation.
 
 ## Azure deployment
 
 The [Azure runbook](deploy/azure/README.md) covers building and publishing the two images, preparing the deployment inputs, and running the migration job before revealing the web app.
+
+The cloud release is pending. The current subscription blocks PostgreSQL Flexible Server provisioning in East US 2. Local Docker and the [deployment package checks](context/specs/08-deploy-and-submission.md) are available now.
+
+## Demo walkthrough
+
+1. Create an account, upload a multi-page table PDF, and wait for its brief. Select that document and ask for a known value on a continuation page. Open the citation to show the exact file version, excerpt, and page.
+2. Upload a replacement with a changed value. Show that v1 remains usable during preparation, then ask again after v2 is ready. Reopen the first answer's citation to show that it still opens v1.
+3. Ask an unsupported question and show the abstention with zero citations. Delete the document and return to the earlier answer to show **Source deleted**, with its excerpt and file access removed.
+4. Use a separate account to verify that the original account's document and conversation are private. For the deployed stack, verify the purge queue finishes and check the storage account retention settings separately.
 
 ## Development without full compose
 
@@ -75,6 +92,8 @@ pnpm install
 pnpm dev   # API :4000, web :3000 — requires local Postgres/Azurite or infra-only compose
 pnpm test
 pnpm typecheck
+pnpm build
+pnpm eval
 ```
 
 Migrations via TypeScript entrypoint: `pnpm db:migrate` (uses `tsx`, not the Docker `node dist/...` path).

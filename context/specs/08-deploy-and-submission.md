@@ -83,7 +83,7 @@ Inside the compose network, `DATABASE_URL` uses hostname **`postgres`**. Blob/qu
 
 ### AI / Azure OpenAI
 
-Default stack starts **without** `AZURE_OPENAI_*` or `OPENAI_API_KEY`. Sign-up, sign-in, vault CRUD, uploads, and blob purge paths work. Document **preparation** (queue consume → extract → embed → brief) does not run until the ingest worker is implemented; even with provider env set later, embeddings/chat/vision would require that worker plus configured deployments.
+In a clean clone, the default stack starts without a model provider. Sign-up, sign-in, vault CRUD, uploads, and blob purge work. To enable document preparation and chat, set the provider variables described in the root README and recreate `api` and `ingest-worker`. The worker then consumes the queued uploads and prepares briefs and embeddings.
 
 ## Clean clone (local)
 
