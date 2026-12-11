@@ -53,6 +53,19 @@ Body line
     expect(four?.location).toEqual({ kind: "text", lineStart: 4, lineEnd: 4 });
   });
 
+  it("keeps the blank line between text paragraphs in one chunk", async () => {
+    const source = "line one\n\nline three";
+    const result = await extractAndChunk({
+      filename: "gap.txt",
+      bytes: new TextEncoder().encode(source),
+      format: "text",
+      chunking: { targetTokens: 800, maxTokens: 800 },
+    });
+    expect(result.chunks).toHaveLength(1);
+    expect(result.chunks[0]?.sourceExcerpt).toBe(source);
+    expect(result.chunks[0]?.location).toEqual({ kind: "text", lineStart: 1, lineEnd: 3 });
+  });
+
   it("markdown later chunk under heading includes Heading line in retrievalText only", async () => {
     const md = `# Section
 
@@ -81,6 +94,7 @@ Tail line`;
     });
     expect(result.chunks.length).toBe(1);
     expect(result.chunks[0]?.sourceExcerpt).toBe("id,name\n1,a\n2,b\n3,c");
+    expect(result.chunks[0]?.retrievalText).not.toContain("Columns:");
   });
 
   it("csv handles quotes and multiline logical records", async () => {

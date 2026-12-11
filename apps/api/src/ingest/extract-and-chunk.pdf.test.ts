@@ -1,4 +1,4 @@
-import { loadImage } from "@napi-rs/canvas";
+import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { describe, expect, it, vi } from "vitest";
 import { SourceLocationSchema } from "@rag/shared";
 import { extractAndChunk } from "./extract-and-chunk.js";
@@ -17,7 +17,6 @@ function visionReturning(markdown: string): VisionExtractor {
 
 async function pngHasNonWhitePixels(png: Uint8Array): Promise<boolean> {
   const image = await loadImage(png);
-  const { createCanvas } = await import("@napi-rs/canvas");
   const canvas = createCanvas(image.width, image.height);
   const ctx = canvas.getContext("2d");
   ctx.drawImage(image, 0, 0);

@@ -36,11 +36,59 @@ function markdownHeadingLine(units: ExpandedUnit[]): string | null {
   return null;
 }
 
+function separatorBetween(prev: ExpandedUnit, curr: ExpandedUnit): string {
+  const previous = prev.location;
+  const next = curr.location;
+  if (previous.kind === "csv" && next.kind === "csv") {
+    return next.rowStart > previous.rowEnd ? "\n".repeat(next.rowStart - previous.rowEnd) : "";
+  }
+  if (
+    (previous.kind === "text" && next.kind === "text") ||
+    (previous.kind === "markdown" && next.kind === "markdown")
+  ) {
+    return next.lineStart > previous.lineEnd ? "\n".repeat(next.lineStart - previous.lineEnd) : "";
+  }
+  return "";
+}
+
+function joinSourceExcerpts(units: ExpandedUnit[]): string {
+  const first = units[0];
+  if (!first) {
+    return "";
+  }
+  let excerpt = first.sourceExcerpt;
+  for (let index = 1; index < units.length; index++) {
+    const prev = units[index - 1];
+    const curr = units[index];
+    if (!prev || !curr) {
+      continue;
+    }
+    excerpt += separatorBetween(prev, curr) + curr.sourceExcerpt;
+  }
+  return excerpt;
+}
+
+function derivedUnitPrefix(units: ExpandedUnit[]): string | undefined {
+  const includesCsvHeader = units.some(
+    (unit) => unit.location.kind === "csv" && unit.location.rowStart === 1,
+  );
+  for (const unit of units) {
+    if (unit.retrievalOnlyPrefix === undefined) {
+      continue;
+    }
+    if (includesCsvHeader && unit.location.kind === "csv") {
+      continue;
+    }
+    return unit.retrievalOnlyPrefix;
+  }
+  return undefined;
+}
+
 function buildRetrievalText(
   fileLine: string | null,
   units: ExpandedUnit[],
 ): { retrievalText: string; sourceExcerpt: string } {
-  const excerpt = units.map((u) => u.sourceExcerpt).join("\n");
+  const excerpt = joinSourceExcerpts(units);
   const prefixParts: string[] = [];
   if (fileLine) {
     prefixParts.push(fileLine);
@@ -49,7 +97,7 @@ function buildRetrievalText(
   if (headingLine) {
     prefixParts.push(headingLine);
   }
-  const unitPrefix = units.find((u) => u.retrievalOnlyPrefix)?.retrievalOnlyPrefix;
+  const unitPrefix = derivedUnitPrefix(units);
   if (unitPrefix) {
     prefixParts.push(unitPrefix);
   }

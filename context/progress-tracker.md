@@ -22,13 +22,17 @@ Update this file after every meaningful implementation change.
 
 - **Unit 05 (2026-12-12)**: Added email auth screens, protected workspace routing, and a Light/Dark preference cookie. The web worktree passed typecheck, build, and 62 tests. Browser checks against the Unit 01 API and disposable PostgreSQL verified protected deep links, signup, reload persistence, matching invalid-credential errors, sign-in, signed-in redirects, and sign-out. Layout checks covered 320 CSS pixels with enlarged text.
 
+- **Unit 03 extraction slice (2026-12-12)**: `extractAndChunk` in `apps/api/src/ingest` for PDF, Markdown, text, and CSV. PDF evidence stays on one page. Prose is pdfjs reading order (`verbatim`, highlightable). Table structure and sparse image pages render one PNG at a time through `@napi-rs/canvas` 0.1.65 and an injected `VisionExtractor` (`vision_extracted`, not highlightable). Inherited table headers are retrieval context only; a local header wins. Markdown heading paths, original line spans, CSV logical rows, and a 600/800 token split are covered. `pnpm install --frozen-lockfile`, `pnpm typecheck`, `pnpm test`, and `pnpm build` passed in this worktree. **Unit 03 is not complete.** Queue claim, chunk persistence, embeddings, document briefs, and `worker.ts` remain a later slice. No shared-schema or migration change.
+
 ## In Progress
 
 - Unit 02 replacement-only vault implementation.
+- Unit 03 worker slice (queue claim, persistence, embeddings, briefs, worker entrypoint) is not started.
 
 ## Next Up
 
 - **Unit 02**: Document Vault, Replacement & Hard Delete API (`02-document-vault-api.md`).
+- **Unit 03 remainder**: wire `extractAndChunk` into the ingestion worker after Unit 02's queue and blob contracts are settled. Do not treat the extraction slice as the whole unit.
 
 ## Open Questions
 
@@ -52,6 +56,12 @@ Update this file after every meaningful implementation change.
 
 ## Caught AI Mistakes
 
+- **Unit 03 extraction — blank vision images:** **Symptom**: rendered page PNGs had zero non-white pixels, and pdfjs logged missing `standardFontDataUrl` plus unresolved `Helvetica_path_*` glyphs. A PNG longer than 100 bytes still looked successful. **Root cause**: `getDocument` never received the on-disk `standard_fonts` directory. A `file://` URL also fails because pdfjs 4.10 reads those fonts with `fs.readFile`. Pdfjs 4.10 has no `disableWorker` flag. **Fix**: pass the filesystem directory with a trailing separator, and assert the native-table PNG contains a non-white pixel.
+- **Unit 03 extraction — continuation page dropped its columns:** **Symptom**: a body-only second page omitted the previous header from `retrievalText`, and the test required that omission. **Root cause**: the inherited header was not applied as retrieval-only context. **Fix**: repeat that header once in `retrievalText`, keep it out of `sourceExcerpt`, and do not prepend it when the current page has its own header.
+- **Unit 03 extraction — frozen install failed:** **Symptom**: `pnpm install --frozen-lockfile` exited 1 after the canvas pin. **Root cause**: `package.json` pins `@napi-rs/canvas` to exact `0.1.65` (1.x breaks pdfjs `fill`) while the lockfile specifier was still `^0.1.65`. **Fix**: set the lockfile specifier to `0.1.65`.
+- **Unit 03 extraction — packed quotes lost blank lines:** **Symptom**: after the header fix, every packed excerpt was joined with one newline, so a blank line between two text paragraphs collapsed into one paragraph, and a CSV chunk that already included row 1 also gained a `Columns:` prefix. The pixel helper also used an inline `import()`. **Root cause**: the CSV join was applied to every format, and the first `Columns:` prefix was kept even when header row 1 was in the chunk. **Fix**: join text and Markdown by the original line gap, join CSV rows without an extra blank line, skip `Columns:` when row 1 is included, and import canvas at the top of the test.
+- **Unit 03 extraction — page packer and PDF buffer (seen in review):** generic chunk packing could merge two PDF pages into one location, and `getDocument` can detach the caller's bytes. Packing is now per page, and the loader copies the bytes first. Table detection uses the smallest text gap as the word-space baseline so a real column gap still counts; the fixture's pdfjs items land at x 72 and x 200 and classify as `table_structure`.
+
 - **Unit 05 theme toggle:** The browser initially set an explicit light-theme attribute while the server removed it. Both paths now omit the attribute for Light and set it for Dark.
 
 - **Initial Draft Mistake #1 (Caught during pre-code review)**: Initial architecture draft proposed storing 25 MB PDFs in Postgres `bytea` AND proxying `/api/*` multipart uploads through Vercel Next.js rewrites using `multer.memoryStorage()`. Caught two production defects: (a) Vercel serverless functions reject request bodies `>4.5 MB` (`413 FUNCTION_PAYLOAD_TOO_LARGE`) unless configured/bypassed, and (b) `memoryStorage()` + `bytea` buffers entire PDFs in Node RAM. Replaced with streaming `busboy` -> `BlobStore` (`AzureBlobStore` / `LocalDiskBlobStore`) + `blob_deletion_jobs` outbox.
@@ -66,6 +76,8 @@ Update this file after every meaningful implementation change.
 - **Unit 01 — deferred composite FK (documents ↔ document_versions)**: **Symptom**: `document_versions` indexes/uniques/FK were attached via internal `Symbol.for("drizzle:ExtraConfigBuilder")`, brittle across Drizzle upgrades. **Root cause**: circular composite FK between `documents` and `document_versions` prevented a single eager `foreignKey()` in table declaration order. **Fix**: declare extras in `documentVersions` `pgTable` third argument; use public `ForeignKeyBuilder` with a deferred config thunk and `{ onDelete: "cascade", onUpdate: "no action" }`. **Note**: omitting `onUpdate: "no action"` made drizzle-kit record `onUpdate` as undefined and produced a spurious `0001` ALTER until caught by `drizzle-kit generate`.
 
 ## Session Notes
+
+- **Unit 03 extraction handoff**: call `extractAndChunk` from `apps/api/src/ingest`. Persist `retrievalText` on `document_chunks.text`, `sourceExcerpt` as the citation quote, `extractionSource`, and `location`. `highlightable` is true only for `verbatim`. PDF `pageCount` is progress metadata, not a column. Throw `ExtractionFailedError` (`vision_required_failed`, `invalid_vision_output`, `unsupported_format`, `pdf_unreadable`) instead of returning a partial document. The worker must inject `VisionExtractor`; this slice does not call a model.
 
 - **Unit 01 web handoff contract (verified against Better Auth 1.7.30)**: auth base path `/api/auth/*splat`; endpoints exercised are `POST /api/auth/sign-up/email` (`{ email, password, name }`), `POST /api/auth/sign-in/email` (`{ email, password }`), `GET /api/auth/get-session` (returns `{ session, user }` or null), and `POST /api/auth/sign-out`. Sessions are `httpOnly` cookies (`better-auth.session_token`), `session.cookieCache` is disabled so sign-out is immediate, and the default password minimum is 8 characters (Better Auth default; no custom policy configured). Requests from the web app are same-origin through the Next `/api/:path*` rewrite, and auth calls must carry the public web `Origin` (`NEXT_PUBLIC_APP_URL`).
 - **Unit 01 retrieval handoff**: `active_document_chunks` exposes explicit chunk columns only for the active version with `status = 'ready'`; `document_chunks.embedding` is `vector(1536)` with `hnsw (embedding vector_cosine_ops)` and `content` is a generated `tsvector` with a GIN index, plus `(user_id, version_id)` B-tree for filtered recall.
