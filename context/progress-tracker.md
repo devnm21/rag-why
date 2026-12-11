@@ -26,9 +26,12 @@ Update this file after every meaningful implementation change.
 
 ## Open Questions
 
-1. **Azure Subscription Check**: Local `az` CLI is currently logged into `deva.nm@metaplus.tech` (`Strata-Dev` / `Strata-Prod`). Are your Azure credits on `Strata-Dev`, or on a separate personal Azure subscription we should `az login` into before provisioning cloud resources?
-2. **Azure AI Foundry / OpenAI Keys**: None of `AZURE_OPENAI_API_KEY`, `AZURE_DOC_INTELLIGENCE_KEY`, or `OPENAI_API_KEY` are set in shell env yet. Do you want me to provision the Azure AI Foundry + Document Intelligence + Blob Storage resources via `az` CLI once you confirm the target subscription, or will you paste existing keys into `.env`?
-3. **Cloud Hosting Choice**: Given `az` CLI is installed (and Railway CLI is not), deploying `apps/web` + `apps/api` + Postgres Flexible Server (`pgvector`) + Azure Blob Storage **100% on Azure Container Apps** avoids Vercel's 4.5 MB upload cap and uses only your Azure credits. Confirm if you prefer **100% Azure** vs **Vercel (`vercel login`) + Azure**.
+- Waiting on user to run `az login` (and `az account set --subscription "<personal-subscription>"`) into their personal Azure credits account before running `az` resource provisioning (currently `az` points to `Strata-Dev`, which will NOT be touched).
+
+## Locked Infrastructure Decisions
+
+- **Target Cloud**: 100% Azure (`Azure Container Apps` for `apps/web` + `apps/api`, `Azure Database for PostgreSQL Flexible Server` with `vector` extension, `Azure Blob Storage`, `Azure AI Foundry` for `gpt-4.1` / `gpt-4.1-mini` / `text-embedding-3-small` / `Cohere Rerank 4.0 Fast`, and `Azure AI Document Intelligence` `prebuilt-layout`) in a dedicated resource group (`rg-rag-why`) on the user's personal Azure subscription.
+- **Credential Setup**: Provision AI, Document Intelligence, and Blob Storage resources via `az` CLI directly into local gitignored `.env` once personal `az login` is active.
 
 ## Architecture Decisions
 
