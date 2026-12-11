@@ -130,19 +130,20 @@ for (const app of containerApps) {
     if (ingress?.allowInsecure !== true) fail('API ingress allowInsecure must be true');
     if (scale.minReplicas !== 1) fail('API minReplicas must be 1');
     assertHttpProbe(containers, '/api/health', 4000, 'API');
-    assertResources(containers, '0.5', '1Gi', 'API');
+    assertResources(containers, 0.5, '1Gi', 'API');
   } else if (isWeb || name.includes('web')) {
     if (ingress?.external !== true) fail('web ingress external must be true');
     if (ingress?.targetPort !== 3000) fail('web ingress targetPort must be 3000');
     if (ingress?.allowInsecure !== false) fail('web ingress allowInsecure must be false');
     assertHttpProbe(containers, '/sign-in', 3000, 'web');
-    assertResources(containers, '0.5', '1Gi', 'web');
+    assertResources(containers, 0.5, '1Gi', 'web');
   } else if (isIngest || isBlob) {
     if (ingress !== undefined && ingress !== null) {
       fail('worker container app must not define ingress');
     }
     if (scale.minReplicas !== 0) fail('worker minReplicas must be 0');
-    assertResources(containers, '1', '2Gi', 'worker');
+    if (scale.maxReplicas !== (isIngest ? 2 : 1)) fail('worker replica cap must be 2 for ingest and 1 for purge');
+    assertResources(containers, 1, '2Gi', 'worker');
     const rules = scale.rules ?? [];
     const queueRules = rules.filter((r) => r.azureQueue);
     if (queueRules.length < 1) fail('worker must have azureQueue scale rule');
@@ -165,11 +166,11 @@ function assertHttpProbe(containers, path, port, label) {
 }
 
 function assertResources(containers, cpu, memory, label) {
+  const armCpu = Number.isInteger(cpu) ? cpu : `[json('${cpu}')]`;
   for (const container of containers) {
     const resources = container.resources ?? {};
-    const cpuText = String(resources.cpu ?? '');
-    if (cpuText !== cpu && cpuText !== `${cpu}.0`) {
-      fail(`${label} cpu must be ${cpu}`);
+    if (resources.cpu !== cpu && resources.cpu !== armCpu) {
+      fail(`${label} cpu must be numeric ${cpu}`);
     }
     if (resources.memory !== memory) fail(`${label} memory must be ${memory}`);
   }
@@ -183,7 +184,7 @@ for (const job of jobs) {
   if (cfg.triggerType !== 'Manual') fail('migrate job triggerType must be Manual');
   if (cfg.replicaRetryLimit !== 0) fail('migrate job replicaRetryLimit must be 0');
   const containers = job.properties?.template?.containers ?? [];
-  assertResources(containers, '0.5', '1Gi', 'migrate job');
+  assertResources(containers, 0.5, '1Gi', 'migrate job');
   for (const c of containers) {
     const cmd = c.command ?? [];
     if (cmd.length !== 2 || cmd[0] !== 'node' || cmd[1] !== 'dist/src/db/migrate.js') {

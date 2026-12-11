@@ -46,6 +46,8 @@ Update this file after every meaningful implementation change.
 
 - **Unit 08 Azure package (2026-12-12, worktree `t3-06b7bbd0`, branch `t3/azure-deployment-package`)** — `deploy/azure/` Bicep (resource-group template, apps module, registry and storage role modules), example parameters, `check.sh` / `check.mjs`, `deploy.sh` + prepare helpers, runbook. **`bash deploy/azure/check.sh` exit 0** after review fixes (`az bicep build`, `az bicep lint`, policy checker). **Not deployed**; no live URL. Live end-to-end and image publishing stay with integration.
 
+- **Unit 08 Azure package**: The Bicep template, migration-gated deployment script, and runbook passed offline compilation, lint, and policy checks. Read-only inventory confirmed Container Apps is registered, the three model deployments exist, and the subscription has no container registry. Image publishing and live provisioning follow the complete application smoke test.
+
 ## In Progress
 - Unit 04 owner-scoped retrieval, answer SSE, and verification.
 - Unit 07 workspace and conversation wiring, including the Source Inspector browser check.

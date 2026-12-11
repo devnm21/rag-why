@@ -82,8 +82,7 @@ resource apiApp 'Microsoft.App/containerApps@2026-07-01' = {
           ]
           env: concat(apiPlainEnv, apiSecretEnv)
           resources: {
-            #disable-next-line BCP036
-            cpu: '0.5'
+            cpu: json('0.5')
             memory: '1Gi'
           }
           probes: [
@@ -140,8 +139,7 @@ resource webApp 'Microsoft.App/containerApps@2026-07-01' = {
           image: webImage
           env: webPlainEnv
           resources: {
-            #disable-next-line BCP036
-            cpu: '0.5'
+            cpu: json('0.5')
             memory: '1Gi'
           }
           probes: [
@@ -185,7 +183,7 @@ resource ingestWorker 'Microsoft.App/containerApps@2026-07-01' = {
     template: {
       scale: {
         minReplicas: 0
-        maxReplicas: 3
+        maxReplicas: 2
         rules: [
           {
             name: 'document-ingest-queue'
@@ -208,8 +206,7 @@ resource ingestWorker 'Microsoft.App/containerApps@2026-07-01' = {
           ]
           env: concat(apiPlainEnv, apiSecretEnv)
           resources: {
-            #disable-next-line BCP036
-            cpu: '1.0'
+            cpu: 1
             memory: '2Gi'
           }
         }
@@ -227,13 +224,13 @@ resource blobDeleteWorker 'Microsoft.App/containerApps@2026-07-01' = {
     workloadProfileName: 'Consumption'
     configuration: {
       registries: registryConfig
-      secrets: apiSecretDefs
+      secrets: filter(apiSecretDefs, item => item.name != 'azure-openai-api-key')
       identitySettings: identitySettings
     }
     template: {
       scale: {
         minReplicas: 0
-        maxReplicas: 3
+        maxReplicas: 1
         rules: [
           {
             name: 'blob-delete-queue'
@@ -254,10 +251,9 @@ resource blobDeleteWorker 'Microsoft.App/containerApps@2026-07-01' = {
             'node'
             'dist/src/blob-worker.js'
           ]
-          env: concat(apiPlainEnv, apiSecretEnv)
+          env: concat(apiPlainEnv, filter(apiSecretEnv, item => item.name != 'AZURE_OPENAI_API_KEY'))
           resources: {
-            #disable-next-line BCP036
-            cpu: '1.0'
+            cpu: 1
             memory: '2Gi'
           }
         }

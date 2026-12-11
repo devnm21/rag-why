@@ -102,10 +102,20 @@ if (!databaseUrl || databaseUrl === 'EXAMPLE_NOT_A_SECRET') {
     console.error('error: supply databaseUrl or postgresHostFqdn + postgresAdminLogin + postgresAdminPassword');
     process.exit(1);
   }
-  databaseUrl = `postgresql://${login}:${encPwd(password)}@${host}:5432/rag_why?sslmode=require`;
+  databaseUrl = `postgresql://${login}:${encPwd(password)}@${host}:5432/rag_why?sslmode=verify-full`;
 }
-if (typeof databaseUrl !== 'string' || !databaseUrl.includes('sslmode=require')) {
-  console.error('error: databaseUrl must include sslmode=require');
+if (typeof databaseUrl !== 'string' || !URL.canParse(databaseUrl)) {
+  console.error('error: databaseUrl must be a valid PostgreSQL URL');
+  process.exit(1);
+}
+const databaseAddress = new URL(databaseUrl);
+const tlsModes = databaseAddress.searchParams.getAll('sslmode');
+if (!['postgres:', 'postgresql:'].includes(databaseAddress.protocol) || !databaseAddress.hostname) {
+  console.error('error: databaseUrl must be a valid PostgreSQL URL with a hostname');
+  process.exit(1);
+}
+if (tlsModes.length !== 1 || tlsModes[0] !== 'verify-full') {
+  console.error('error: databaseUrl must use sslmode=verify-full');
   process.exit(1);
 }
 
@@ -117,4 +127,4 @@ const secrets = {
   databaseUrl,
 };
 
-writeFileSync(secretsOut, JSON.stringify(secrets), { mode: 0o600 });
+writeFileSync(secretsOut, JSON.stringify(secrets), { mode: 0o600, flag: 'wx' });

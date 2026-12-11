@@ -75,11 +75,9 @@ var postgresSubnetResourceId = createNetwork ? resourceId('Microsoft.Network/vir
 var managedEnvironmentId = createEnvironment ? managedEnvironment.id : existingManagedEnvironmentId
 var apiInternalUrl = 'http://${apiAppName}'
 
-var apiSecretDefs = [
+var migrateSecrets = [
   { name: 'database-url', value: databaseUrl }
   { name: 'better-auth-secret', value: betterAuthSecret }
-  { name: 'storage-connection-string', value: storageConnectionString }
-  { name: 'azure-openai-api-key', value: azureOpenAiApiKey }
 ]
 
 var apiPlainEnv = [
@@ -311,7 +309,7 @@ resource migrateJob 'Microsoft.App/jobs@2026-07-01' = {
         replicaCompletionCount: 1
       }
       registries: registryConfig
-      secrets: apiSecretDefs
+      secrets: migrateSecrets
       identitySettings: identitySettings
     }
     template: {
@@ -323,10 +321,9 @@ resource migrateJob 'Microsoft.App/jobs@2026-07-01' = {
             'node'
             'dist/src/db/migrate.js'
           ]
-          env: concat(apiPlainEnv, apiSecretEnv)
+          env: concat(apiPlainEnv, filter(apiSecretEnv, item => item.name == 'DATABASE_URL' || item.name == 'BETTER_AUTH_SECRET'))
           resources: {
-            #disable-next-line BCP036
-            cpu: '0.5'
+            cpu: json('0.5')
             memory: '1Gi'
           }
         }

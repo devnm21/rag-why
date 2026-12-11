@@ -80,7 +80,7 @@ refuse_unsafe_parameters() {
   fi
 }
 
-cmd_deploy() {
+cmd_deploy() (
   local params_file=""
   local resource_group=""
   while [ $# -gt 0 ]; do
@@ -124,14 +124,14 @@ cmd_deploy() {
     }
   fi
 
-  local secrets_file="$SCRIPT_DIR/.deploy-secrets.json"
-  local arm_params storage_err exists_out
+  local deploy_temp secrets_file arm_params storage_err exists_out
   umask 077
-  arm_params="$(mktemp "${TMPDIR:-/tmp}/ragwhy-arm-params.XXXXXX")"
-  storage_err="$(mktemp "${TMPDIR:-/tmp}/ragwhy-storage-err.XXXXXX")"
-  exists_out="$(mktemp "${TMPDIR:-/tmp}/ragwhy-storage-exists.XXXXXX")"
-  # shellcheck disable=SC2064
-  trap "rm -f '$arm_params' '$secrets_file' '$storage_err' '$exists_out'; unset AZURE_STORAGE_CONNECTION_STRING" EXIT
+  deploy_temp="$(mktemp -d "${TMPDIR:-/tmp}/ragwhy-deploy.XXXXXX")"
+  secrets_file="$deploy_temp/secrets.json"
+  arm_params="$deploy_temp/arm-parameters.json"
+  storage_err="$deploy_temp/storage-errors"
+  exists_out="$deploy_temp/storage-exists"
+  trap 'rm -f -- "$arm_params" "$secrets_file" "$storage_err" "$exists_out"; rmdir -- "$deploy_temp"' EXIT
   node "$SCRIPT_DIR/deploy-prepare.mjs" "$params_file" "$secrets_file"
   RAGWHY_BASE_PARAMS="$params_file" node "$SCRIPT_DIR/deploy-arm-params.mjs" "$secrets_file" "$arm_params"
 
@@ -144,6 +144,7 @@ cmd_deploy() {
     --parameters "@${arm_params}" \
     --parameters includeApps=false \
     --mode Incremental \
+    --output none \
     --only-show-errors
 
   local job_name env_id default_domain web_app_name public_origin
@@ -218,10 +219,11 @@ cmd_deploy() {
     --parameters "@${arm_params}" \
     --parameters includeApps=true publicWebOrigin="$public_origin" \
     --mode Incremental \
+    --output none \
     --only-show-errors
 
   echo "Deploy finished."
-}
+)
 
 main() {
   local cmd="${1:-}"
