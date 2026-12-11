@@ -11,7 +11,7 @@ import {
   authenticPipeHeader,
 } from "../rag/table-evidence.js";
 import type { EvidenceHeaderSource } from "../rag/table-evidence.js";
-import { rankRetrievalCandidates } from "../rag/rank.js";
+import { FINAL_CANDIDATE_LIMIT, rankRetrievalCandidates } from "../rag/rank.js";
 import { EXACT_DENSE_FALLBACK_THRESHOLD } from "./retrieval-constants.js";
 import { shouldUseExactDenseFallback } from "./retrieval-fallback.js";
 import {
@@ -41,14 +41,36 @@ export type ScopedRetrievalHit = {
   marker: number;
 };
 
+export type RetrieveScopedChunksScopeDocument = {
+  documentId: string;
+  versionId: string;
+  versionNumber: number;
+};
+
+export type RetrieveScopedChunksLegRankings = {
+  denseIds: readonly string[];
+  lexicalIds: readonly string[];
+  scope: {
+    documents: readonly RetrieveScopedChunksScopeDocument[];
+    citableEmbeddedCount: number;
+  };
+};
+
 export type RetrieveScopedChunksResult = {
   hits: ScopedRetrievalHit[];
   headerSources: EvidenceHeaderSource[];
+  legRankings?: RetrieveScopedChunksLegRankings;
 };
 
-export type RetrieveScopedChunksHooks = {
+export type RetrieveScopedChunksOptions = {
   onScopeResolved?: () => Promise<void>;
+  /** Fused hit cap (1–50). Default 8. Values above 8 yield marker 0 on hits (not citation markers). */
+  candidateLimit?: number;
+  includeLegRankings?: boolean;
 };
+
+/** @deprecated Use {@link RetrieveScopedChunksOptions}. */
+export type RetrieveScopedChunksHooks = Pick<RetrieveScopedChunksOptions, "onScopeResolved">;
 
 type ScopePair = {
   documentId: string;
@@ -108,6 +130,17 @@ function assertRetrievalQuery(query: RetrievalQuery): string {
     }
   }
   return text;
+}
+
+function resolveCandidateLimit(options?: RetrieveScopedChunksOptions): number {
+  if (options?.candidateLimit === undefined) {
+    return FINAL_CANDIDATE_LIMIT;
+  }
+  const limit = options.candidateLimit;
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+    throw new AppHttpError(400, "INVALID_RETRIEVAL_QUERY", "Retrieval candidate limit is invalid");
+  }
+  return limit;
 }
 
 function extractIdentifiers(text: string): string[] {
@@ -199,7 +232,7 @@ export async function retrieveScopedChunks(
   documentIds: readonly string[],
   query: RetrievalQuery,
   db: Db,
-  hooks?: RetrieveScopedChunksHooks,
+  options?: RetrieveScopedChunksOptions,
 ): Promise<RetrieveScopedChunksResult> {
   if (documentIds.length === 0) {
     throw new AppHttpError(400, "INVALID_SCOPE", "At least one document id is required");
@@ -211,6 +244,9 @@ export async function retrieveScopedChunks(
   }
 
   const vectorLiteral = embeddingVectorLiteral(query.embedding);
+  const candidateLimit = resolveCandidateLimit(options);
+  const includeLegRankings = options?.includeLegRankings === true;
+  const widenedCandidates = candidateLimit > FINAL_CANDIDATE_LIMIT;
 
   return db.transaction(
     async (tx) => {
@@ -238,15 +274,19 @@ export async function retrieveScopedChunks(
       const docIdArray = pairs.map((pair) => pair.documentId);
       const verIdArray = pairs.map((pair) => pair.versionId);
 
-      if (hooks?.onScopeResolved) {
-        await hooks.onScopeResolved();
+      if (options?.onScopeResolved) {
+        await options.onScopeResolved();
       }
 
       const countResult = await tx.execute<{ count: number }>(sql`
-        SELECT count(*)::int AS count
-        FROM active_document_chunks adc
-        WHERE ${scopeFilterSql(userId, docIdArray, verIdArray)}
-          AND adc.embedding IS NOT NULL
+        SELECT COUNT(*)::int AS count
+        FROM (
+          SELECT adc.id
+          FROM active_document_chunks adc
+          WHERE ${scopeFilterSql(userId, docIdArray, verIdArray)}
+            AND adc.embedding IS NOT NULL
+          LIMIT ${EXACT_DENSE_FALLBACK_THRESHOLD + 1}
+        ) bounded
       `);
       const citableEmbeddedCount = Number(countResult.rows[0]?.count ?? 0);
 
@@ -308,9 +348,24 @@ export async function retrieveScopedChunks(
         }
       }
 
-      const ranked = rankRetrievalCandidates({ denseIds, lexicalIds });
+      const scopeDocuments: RetrieveScopedChunksScopeDocument[] = pairs.map((pair) => ({
+        documentId: pair.documentId,
+        versionId: pair.versionId,
+        versionNumber: pair.versionNumber,
+      }));
+      const legRankings: RetrieveScopedChunksLegRankings | undefined = includeLegRankings
+        ? {
+            denseIds,
+            lexicalIds,
+            scope: { documents: scopeDocuments, citableEmbeddedCount },
+          }
+        : undefined;
+
+      const ranked = rankRetrievalCandidates({ denseIds, lexicalIds, limit: candidateLimit });
       if (ranked.length === 0) {
-        return { hits: [], headerSources: [] };
+        return legRankings
+          ? { hits: [], headerSources: [], legRankings }
+          : { hits: [], headerSources: [] };
       }
 
       const rankedIds = ranked.map((row) => row.chunkId);
@@ -388,11 +443,13 @@ export async function retrieveScopedChunks(
           retrievalText: row.text,
           location: locationParsed.data,
           extractionSource: extractionParsed.data,
-          marker: rankedHit.marker,
+          marker: widenedCandidates ? 0 : rankedHit.marker,
         });
       }
 
-      return { hits, headerSources };
+      return legRankings
+        ? { hits, headerSources, legRankings }
+        : { hits, headerSources };
     },
     { isolationLevel: "repeatable read" },
   );
