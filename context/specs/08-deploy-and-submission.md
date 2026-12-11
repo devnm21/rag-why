@@ -110,6 +110,10 @@ Planned target (documentation only — **no live URL**, no deployment in this un
 
 Built both images and started the isolated Compose project with the compiled ingest and purge processes, PostgreSQL and Azurite. A local deterministic model service exercised provider configuration without paid calls. The public origin passed signup and session retrieval, upload-to-ready, v2 activation while preserving v1, exact v1 byte ranges and HEAD length, hard delete and physical blob purge. A repeat run of the compiled migration command left three migrations applied. The API ran as uid 1000 with writable upload scratch, and the ingest process exited successfully with a clear message when run without model settings.
 
+After integrating chat, both images were rebuilt from a Git archive of `1ba8a81`. The public origin passed upload-to-ready, incremental SSE progress before answer commit, duplicate send, abstention, same-slot retry, v2 activation and byte-identical v1 retrieval, citation scrubbing on delete, and eventual blob purge. The compiled migration replay left five records. The disposable Compose project and its volumes were removed after the run.
+
 ## Azure deployment package
 
 The Bicep package in `deploy/azure/` deploys the private network, Postgres, Container Apps environment, and migration job first. After the migration succeeds, it creates the public web app, private API and independently scaled workers. The operator supplies digest-pinned images and the existing storage and AI resources. See [the runbook](../../deploy/azure/README.md) for exact inputs and verification.
+
+The subscription's East US 2 PostgreSQL capability response lists no server editions and reports that provisioning is restricted. Central US lists the planned Burstable SKU and Container Apps Consumption. The regional decision is pending. The packages have passed local Bicep checks and no additional Azure resources have been provisioned.
