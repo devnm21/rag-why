@@ -4,20 +4,21 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-- Phase 1: Building `Unit 01` — Monorepo Workspace, Docker (`pgvector:pg16` + `azurite`), Shared Contracts & Database Schema
+- Phase 0.5: Monorepo Boilerplate Ready (Paused before Unit 01 implementation per user instruction)
 
 ## Current Goal
 
-- Implement `context/specs/01-monorepo-and-schema.md` and pass `db:migrate`, `pnpm typecheck`, and `pnpm test`.
+- Hold at clean, verified monorepo boilerplate (`@rag/shared`, `@rag/api`, `@rag/web`, `docker-compose.yml` with `pgvector:pg16` + `azurite`) while UI designs finalize, then begin `Unit 01` on user signal.
 
 ## Completed
 
 - Initialized Six-File Context System (`CLAUDE.md`, `AGENTS.md`, `context/*`, `context/specs/00-build-plan.md`, `context/specs/01-monorepo-and-schema.md`).
 - Provisioned Azure resource group `rg-rag-why` (`eastus2`) on `pydev21@gmail.com`: Azure AI Services (`ragwhy-ai-dn2612` with `gpt-4o`, `gpt-4.1-mini`, `text-embedding-3-small`), private Azure Blob Storage (`ragwhystoredn2612` / `documents`), and Azure Storage Queues (`document-ingest`, `document-ingest-poison`, `blob-delete`), and wrote gitignored `.env`.
+- Scaffolded clean monorepo boilerplate (`pnpm-workspace.yaml`, `docker-compose.yml`, `packages/shared`, `apps/api` Express + worker entrypoints, `apps/web` Next.js + Tailwind + `ui-context.md` CSS variables).
 
 ## In Progress
 
-- **Unit 01**: Monorepo Workspace, Docker Compose (`pgvector:pg16` + `azurite`), Shared Contracts & Database Schema.
+- None — paused at clean boilerplate until instructed to start implementation.
 
 ## Next Up
 
@@ -46,6 +47,7 @@ Update this file after every meaningful implementation change.
 
 - **Initial Draft Mistake #1 (Caught during pre-code review)**: Initial architecture draft proposed storing 25 MB PDFs in Postgres `bytea` AND proxying `/api/*` multipart uploads through Vercel Next.js rewrites using `multer.memoryStorage()`. Caught two production defects: (a) Vercel serverless functions reject request bodies `>4.5 MB` (`413 FUNCTION_PAYLOAD_TOO_LARGE`) unless configured/bypassed, and (b) `memoryStorage()` + `bytea` buffers entire PDFs in Node RAM. Replaced with streaming `busboy` -> `BlobStore` (`AzureBlobStore` / `LocalDiskBlobStore`) + `blob_deletion_jobs` outbox.
 - *(Log implementation-time AI bugs caught by `vitest` / `pnpm eval` here during Units 01–08.)*
+- **Penpot Plugin API gotchas (caught while building `design/penpot/`)**: (1) `createBoard()` auto-adds to the *current* page — a newly created page must be `openPage()`d and awaited ~500ms before appending anywhere, else `Cannot modify a page that is not currently active` and orphan boards land on the wrong page (cleanup script in `design/penpot/cleanup.js`). (2) Shape names derived from text content can fail validation (`Code: :name`) — notably names **ending in `/`** after slicing; `safeName()` in `design/penpot/lib.js` sanitizes + trims trailing `/`. (3) Token-set names containing `/` are rejected by this build — set is named simply `rag-why`. (4) Remote Penpot MCP (`design.penpot.app/mcp/stream`) returns `401` without OAuth/`userToken`; the local `npx @penpot/mcp@latest` path (plugin `http://localhost:4400/manifest.json`, MCP `:4401`) works with no secret.
 
 ## Session Notes
 

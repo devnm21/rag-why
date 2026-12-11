@@ -4,6 +4,7 @@ node_modules/
 dist/
 build/
 .next/
+next-env.d.ts
 out/
 coverage/
 data/
@@ -16,3 +17,4 @@ tmp/
 *.log
 CLAUDE.local.md
 .vercel/
+context/specs/
