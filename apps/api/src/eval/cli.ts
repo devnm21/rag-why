@@ -598,17 +598,22 @@ async function main(): Promise<void> {
           failures.push(`${ground.id}: missing marker 1 citation`);
           continue;
         }
-        if (expectedChunkId && !released.citations.some((row) => row.versionId === citation.versionId)) {
-          failures.push(`${ground.id}: citation version mismatch`);
-        }
         const quote = citation.verbatimQuote ?? "";
         if (ground.expectedValue && !quote.includes(ground.expectedValue)) {
           failures.push(`${ground.id}: expected value ${ground.expectedValue} not in quote`);
         }
         if (expectedChunkId) {
           const linkedHit = hitsById.get(expectedChunkId);
-          if (linkedHit && quote !== linkedHit.sourceExcerpt) {
-            failures.push(`${ground.id}: verbatimQuote mismatch`);
+          if (!linkedHit) {
+            failures.push(`${ground.id}: expected chunk was not retrieved`);
+          } else if (
+            citation.documentId !== linkedHit.documentId ||
+            citation.versionId !== linkedHit.versionId ||
+            citation.versionNumber !== linkedHit.versionNumber ||
+            JSON.stringify(citation.location) !== JSON.stringify(linkedHit.location) ||
+            quote !== linkedHit.sourceExcerpt
+          ) {
+            failures.push(`${ground.id}: citation identity does not match expected chunk`);
           }
         }
       } else if (ground.expectedStatus === "abstained") {
@@ -620,6 +625,24 @@ async function main(): Promise<void> {
           failures.push(`${ground.id}: expected conflict got ${released.status}`);
         } else if (released.citations.length !== 2) {
           failures.push(`${ground.id}: expected two conflict citations`);
+        } else {
+          for (const key of ground.expectedChunkKeys ?? []) {
+            const expectedId = ids.get(key);
+            const linkedHit = expectedId ? hitsById.get(expectedId) : undefined;
+            const matched = linkedHit
+              ? released.citations.find(
+                  (row) =>
+                    row.documentId === linkedHit.documentId &&
+                    row.versionId === linkedHit.versionId &&
+                    row.versionNumber === linkedHit.versionNumber &&
+                    row.verbatimQuote === linkedHit.sourceExcerpt &&
+                    JSON.stringify(row.location) === JSON.stringify(linkedHit.location),
+                )
+              : undefined;
+            if (!matched) {
+              failures.push(`${ground.id}: missing citation for ${key}`);
+            }
+          }
         }
       }
 

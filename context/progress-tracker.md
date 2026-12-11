@@ -50,7 +50,7 @@ Update this file after every meaningful implementation change.
 
 - **Unit 04 hybrid retrieval**: PostgreSQL owner-scoped ready-view retrieval performs dense cosine and English FTS recall in one repeatable-read transaction. Tests verify version isolation, quoted CSV and authentic continuation headers, exact fallback for scopes up to 64 chunks, and HNSW plan selection on a 3,000-chunk fixture. Candidate evidence quotes come only from stored source excerpts.
 
-- **Unit 04 eval + retrieval shortlist (2026-12-12, worktree `t3-ec76a055`, branch `t3/eval-retrieval-shortlist`)** — `retrieveScopedChunks` options `candidateLimit` (1–50, default 8), `includeLegRankings`, bounded `citableEmbeddedCount` (cap 65), marker **0** when `candidateLimit > 8`. Root `pnpm eval` → `@rag/shared` build + `apps/api/src/eval/cli.ts` on disposable `rag_why_eval_*` Postgres (local admin `postgres` DB only). Oracle fixture rerank/draft; expectations in `apps/api/eval/eval-expectations.json`. **Verified:** `pnpm eval` exit **0**, `pnpm typecheck` **0**, `pnpm test` **0**, `pnpm build` **0**.
+- **Unit 04 eval + retrieval shortlist (2026-12-12, worktree `t3-ec76a055`, branch `t3/eval-retrieval-shortlist`)** — `retrieveScopedChunks` options `candidateLimit` (1–50, default 8), `includeLegRankings`, bounded `citableEmbeddedCount` (cap 65), marker **0** when `candidateLimit > 8`. Root `pnpm eval` → `@rag/shared` build + `apps/api/src/eval/cli.ts` on disposable `rag_why_eval_*` Postgres (local admin `postgres` DB only). Oracle fixture rerank/draft; expectations in `apps/api/eval/eval-expectations.json`. Supervisor re-run of `pnpm eval` exit **0**: `recall@8 dense=1.000 lexical=1.000 hybrid_rrf=1.000 fixture_rerank=1.000`; `MRR dense=0.750 lexical=1.000 hybrid_rrf=1.000 fixture_rerank=1.000`; `latency_ms min=7.2 median=8.4 max=15.4`. Dense MRR below 1 is a declared descriptive mode. First implementation run had the same recall and MRR with latency min=15.1 median=22.6 max=43.1. Same worktree: `pnpm typecheck` **0**, `pnpm test` **0** (shared 16, api 148, web 128), `pnpm build` **0**.
 
 ## In Progress
 - Unit 04 answer runtime and SSE.
@@ -82,6 +82,8 @@ Update this file after every meaningful implementation change.
 - **Unit 01 additions**: `active_document_chunks` view filters `documents.active_version_id` + `document_versions.status = 'ready'`. `documents.active_version_id` composite FK uses `ON DELETE NO ACTION` so active versions cannot be deleted until deactivated. Better Auth `session.cookieCache.enabled = false` for immediate sign-out. `BETTER_AUTH_*` + `NEXT_PUBLIC_APP_URL` env validation with dev-only localhost defaults.
 
 ## Caught AI Mistakes
+
+- **Unit 04 eval citation identity:** The first grounding check compared a citation's `versionId` to itself, so a wrong document version or location still passed. The quote check only ran when the expected chunk happened to be loaded. The gate now requires the released citation's document, version, location, and `verbatimQuote` to match that chunk, and both conflict citations must match their expected chunks. Shortlist tests now require dense and lexical legs of length 25 when 30 chunks match, and a null `source_excerpt` stays out of hits and leg ids.
 
 - **Unit 04 table evidence**: Physical-line and comma splitting confused quoted CSV cells, and loose pipe parsing could accept a body row as a header. Logical CSV records and strict Markdown separators now preserve cell boundaries. A continuation needs a verified header from the same version.
 

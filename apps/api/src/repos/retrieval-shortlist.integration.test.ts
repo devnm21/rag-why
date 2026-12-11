@@ -132,7 +132,7 @@ describe("retrieveScopedChunks shortlist options", () => {
       embedding: number[];
       location: object;
     }> = [];
-    for (let i = 0; i < 10; i += 1) {
+    for (let i = 0; i < 30; i += 1) {
       chunks.push({
         chunkIndex: i,
         text: `widened-${i}`,
@@ -157,9 +157,10 @@ describe("retrieveScopedChunks shortlist options", () => {
       { candidateLimit: 50, includeLegRankings: true },
     );
     expect(wide.hits.length).toBeGreaterThan(8);
+    expect(wide.hits.length).toBeLessThanOrEqual(50);
     expect(wide.hits.every((hit) => hit.marker === 0)).toBe(true);
-    expect(wide.legRankings?.denseIds.length).toBeLessThanOrEqual(25);
-    expect(wide.legRankings?.lexicalIds.length).toBeLessThanOrEqual(25);
+    expect(wide.legRankings?.denseIds).toHaveLength(25);
+    expect(wide.legRankings?.lexicalIds).toHaveLength(25);
   });
 
   it("includeLegRankings returns scoped leg ids and bounded citableEmbeddedCount", async () => {
@@ -174,6 +175,8 @@ describe("retrieveScopedChunks shortlist options", () => {
     const otherVer = randomUUID();
     const v1Chunk = randomUUID();
     const activeChunk = randomUUID();
+    const nullExcerptChunk = randomUUID();
+    const otherChunk = randomUUID();
 
     await ctx.pool.query(
       `INSERT INTO documents (id, user_id, title, filename_stem) VALUES ($1, $2, 'Main', 'main')`,
@@ -209,6 +212,7 @@ describe("retrieveScopedChunks shortlist options", () => {
       title: "Other tenant",
       chunks: [
         {
+          chunkId: otherChunk,
           chunkIndex: 0,
           text: "other tenant leak",
           sourceExcerpt: "other tenant leak",
@@ -217,6 +221,11 @@ describe("retrieveScopedChunks shortlist options", () => {
         },
       ],
     });
+    await ctx.pool.query(
+      `INSERT INTO document_chunks (id, chunk_index, version_id, document_id, user_id, text, source_excerpt, extraction_source, source_location, embedding)
+       VALUES ($1, 1, $2, $3, $4, 'blank excerpt must not rank', NULL, 'verbatim', '{"kind":"text","lineStart":2,"lineEnd":2}'::jsonb, $5::vector)`,
+      [nullExcerptChunk, v2, doc, owner, embeddingVectorLiteral(unitVector(53))],
+    );
 
     const result = await retrieveScopedChunks(
       owner,
@@ -227,6 +236,11 @@ describe("retrieveScopedChunks shortlist options", () => {
     );
     expect(result.legRankings?.denseIds).not.toContain(v1Chunk);
     expect(result.legRankings?.lexicalIds).not.toContain(v1Chunk);
+    expect(result.legRankings?.denseIds).not.toContain(nullExcerptChunk);
+    expect(result.legRankings?.lexicalIds).not.toContain(nullExcerptChunk);
+    expect(result.hits.some((hit) => hit.chunkId === nullExcerptChunk)).toBe(false);
+    expect(result.legRankings?.denseIds).not.toContain(otherChunk);
+    expect(result.legRankings?.lexicalIds).not.toContain(otherChunk);
     const allLeg = new Set([
       ...(result.legRankings?.denseIds ?? []),
       ...(result.legRankings?.lexicalIds ?? []),

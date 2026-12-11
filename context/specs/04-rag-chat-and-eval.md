@@ -29,7 +29,7 @@ Pure TypeScript modules under `apps/api/src/rag/` and owner-scoped retrieval in 
 1. Empty `documentIds` is `400 INVALID_SCOPE`. Blank query text, a non-finite embedding, or a length other than 1536 is `400 INVALID_RETRIEVAL_QUERY`. Values are not coerced. Invalid UUID, a missing id, or another tenant's id is `404 NOT_FOUND` with message `Document not found` and no title, filename, or id detail. An owned document whose `active_version_id` is null or whose active status is not exactly `ready` is `409 SCOPE_NOT_READY` with message `Document is not ready`. A mix of missing or foreign ids with an owned unready id is `404` (missing is checked before `409`).
 2. Document ids are deduped in first-seen order. Empty scope does not search the vault.
 3. `SET LOCAL hnsw.iterative_scan = 'relaxed_order'` on that connection. Production never sets `enable_seqscan`.
-4. Scope rows come from `documents` plus the active version for that owner. `hooks.onScopeResolved` runs after that read and before chunk recall, so a test can commit a version swap on another connection. This call still uses the snapshot pairs. A later call sees the new active version.
+4. Scope rows come from `documents` plus the active version for that owner. `options.onScopeResolved` runs after that read and before chunk recall, so a test can commit a version swap on another connection. This call still uses the snapshot pairs. A later call sees the new active version.
 5. **Dense leg:** `active_document_chunks` only, filtered by `user_id` and the resolved `(document_id, version_id)` pairs, non-blank `source_excerpt`, non-null `embedding`. Cosine distance is `embedding <=> query`. A materialized CTE takes the ANN shortlist of 25, then the outer query re-sorts that shortlist by exact distance ascending, chunk id ascending, before ranks are assigned. Count, exact fallback, lexical search, hit load, and header prefetch use the same view and the same owner and pair filter.
 6. **Exact fallback:** only when the bounded scoped embedded citable count is `<= 64` and the ANN shortlist is shorter than `min(25, count)`. The fallback is `ORDER BY embedding <=> query, id LIMIT 25` on that same view filter. The count query caps at **65** rows (see shortlist options).
 7. **Lexical leg:** English `websearch_to_tsquery` on the generated `content` tsvector, top 25, `ts_rank_cd` descending, chunk id ascending. The raw query is not pre-stemmed. An empty tsquery matches nothing (`query::text <> ''`). Tokens matching `/[A-Za-z0-9]*[0-9][A-Za-z0-9-]*/g` must also occur as case-insensitive substrings (`position` on `lower(text)`). Rows that contain every such identifier are placed ahead of stem-only matches. Returned ids are chunk primary keys.
@@ -76,12 +76,14 @@ Status header, markers, prose and table checks, and the conflict table are uncha
 - **Command:** root `pnpm eval` (exit **0** when hybrid + fixture-rerank core retrieval cases and all grounding gates pass and the disposable DB is dropped; core retrieval miss or failed cleanup → **1**).
 - **Admin DB only:** `127.0.0.1` / `localhost`, database name `postgres` only; default `postgresql://postgres:postgres@127.0.0.1:5432/postgres` with one `localhost` retry. No root `.env`, `DATABASE_URL`, or credential logging.
 - **Fixture:** deterministic 1536-d embeddings in code; realistic seed rows (CSV quoted body, pipe continuation, identifier, active `v2` with inactive `v1` history, unsupported trap, two-doc conflict, other-tenant isolation). Case expectations in `apps/api/eval/eval-expectations.json`. stdout labels oracle rerank and draft text as fixtures, not model output.
-- **Metrics (measured on this machine, 2026-12-12):**
+- **Metrics (supervisor re-run on this machine, 2026-12-12):** recall and MRR matched the first run. Latency was lower on the re-run. Answered citations are checked against the expected chunk's document, version, location, and `verbatimQuote`. Conflict citations are checked the same way for both sources.
 
 ```
+[eval] rerank and draft text are oracle fixtures, not model output.
 recall@8 dense=1.000 lexical=1.000 hybrid_rrf=1.000 fixture_rerank=1.000 (denominator: cases with gold; unsupported has no gold)
 MRR dense=0.750 lexical=1.000 hybrid_rrf=1.000 fixture_rerank=1.000
-retrieveScopedChunks latency_ms min=15.1 median=22.6 max=43.1
+retrieveScopedChunks latency_ms min=7.2 median=8.4 max=15.4
+grounding outcomes: all gates satisfied in run
 PASS eval retrieval and grounding
 ```
 
