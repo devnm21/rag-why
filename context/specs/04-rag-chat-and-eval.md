@@ -10,18 +10,28 @@ Pure TypeScript modules under `apps/api/src/rag/` and owner-scoped retrieval in 
 - **Quote-aware table parsing** (`table-evidence.ts`). CSV uses `parseCsvRecords` plus `decodeCsvFields`.
 - **Hybrid retrieval** (`retrieveScopedChunks`): one `REPEATABLE READ` transaction, scope checks, dense and lexical legs, exact dense fallback, and a bounded header prefetch.
 
-**Still out of scope:** query condensation, reranker provider calls, send/retry SSE, and the full `pnpm eval` CLI. `apps/api/eval/retrieval-fixture.json` is a no-model fusion check run by `apps/api/src/eval/retrieval-scorer.test.ts`. Root `pnpm eval` is not wired for this slice.
+**Still out of scope:** query condensation, live reranker provider calls, and send/retry SSE. `apps/api/eval/retrieval-fixture.json` remains a no-model fusion check in `apps/api/src/eval/retrieval-scorer.test.ts`. Root `pnpm eval` builds `@rag/shared` then runs `apps/api/src/eval/cli.ts` (disposable `rag_why_eval_*` database, no root `.env`).
+
+### Retrieval shortlist options
+
+`retrieveScopedChunks(..., options?)` extends the existing optional object (same fifth argument as `onScopeResolved` hooks):
+
+- `candidateLimit?: number` — integer **1–50** only; omitted means **8** (`FINAL_CANDIDATE_LIMIT`). Invalid values throw `400 INVALID_RETRIEVAL_QUERY` (no coercion).
+- `includeLegRankings?: boolean` — default `false`. When `true`, the result adds `legRankings` with `denseIds`, `lexicalIds`, and `scope` (`documents` active pairs in request order, `citableEmbeddedCount`).
+- Dense and lexical legs stay at **25** each (`denseAnnSelect` / `denseExactSelect` unchanged). `candidateLimit` only slices fused output via `rankRetrievalCandidates({ ..., limit })` (max fused pool **50**).
+- **Markers:** default / `candidateLimit` 8 → fusion markers **1..n**. `candidateLimit` **> 8** → hydrated hits use **marker 0** (not citation markers; chat assigns markers after rerank + slice to 8). `headerSources` unchanged.
+- **Bounded embedded count:** exact fallback uses a count of at most **65** rows (`LIMIT EXACT_DENSE_FALLBACK_THRESHOLD + 1` with the same scope predicates). Count **65** means more than **64** embedded citable chunks; otherwise the count is exact.
 
 ## Scoped retrieval transaction
 
-`retrieveScopedChunks(userId, documentIds, { text, embedding }, db, hooks?)` takes `userId` first. The caller injects the embedding. The transaction does not call the network.
+`retrieveScopedChunks(userId, documentIds, { text, embedding }, db, options?)` takes `userId` first. The caller injects the embedding. The transaction does not call the network. `options.onScopeResolved` still runs after scope resolution and before chunk recall.
 
 1. Empty `documentIds` is `400 INVALID_SCOPE`. Blank query text, a non-finite embedding, or a length other than 1536 is `400 INVALID_RETRIEVAL_QUERY`. Values are not coerced. Invalid UUID, a missing id, or another tenant's id is `404 NOT_FOUND` with message `Document not found` and no title, filename, or id detail. An owned document whose `active_version_id` is null or whose active status is not exactly `ready` is `409 SCOPE_NOT_READY` with message `Document is not ready`. A mix of missing or foreign ids with an owned unready id is `404` (missing is checked before `409`).
 2. Document ids are deduped in first-seen order. Empty scope does not search the vault.
 3. `SET LOCAL hnsw.iterative_scan = 'relaxed_order'` on that connection. Production never sets `enable_seqscan`.
 4. Scope rows come from `documents` plus the active version for that owner. `hooks.onScopeResolved` runs after that read and before chunk recall, so a test can commit a version swap on another connection. This call still uses the snapshot pairs. A later call sees the new active version.
 5. **Dense leg:** `active_document_chunks` only, filtered by `user_id` and the resolved `(document_id, version_id)` pairs, non-blank `source_excerpt`, non-null `embedding`. Cosine distance is `embedding <=> query`. A materialized CTE takes the ANN shortlist of 25, then the outer query re-sorts that shortlist by exact distance ascending, chunk id ascending, before ranks are assigned. Count, exact fallback, lexical search, hit load, and header prefetch use the same view and the same owner and pair filter.
-6. **Exact fallback:** only when the scoped embedded citable count is `<= 64` and the ANN shortlist is shorter than `min(25, count)`. The fallback is `ORDER BY embedding <=> query, id LIMIT 25` on that same view filter.
+6. **Exact fallback:** only when the bounded scoped embedded citable count is `<= 64` and the ANN shortlist is shorter than `min(25, count)`. The fallback is `ORDER BY embedding <=> query, id LIMIT 25` on that same view filter. The count query caps at **65** rows (see shortlist options).
 7. **Lexical leg:** English `websearch_to_tsquery` on the generated `content` tsvector, top 25, `ts_rank_cd` descending, chunk id ascending. The raw query is not pre-stemmed. An empty tsquery matches nothing (`query::text <> ''`). Tokens matching `/[A-Za-z0-9]*[0-9][A-Za-z0-9-]*/g` must also occur as case-insensitive substrings (`position` on `lower(text)`). Rows that contain every such identifier are placed ahead of stem-only matches. Returned ids are chunk primary keys.
 8. Both id lists go to `rankRetrievalCandidates`. Ties break by chunk id. An empty fusion returns `[]`.
 9. Hits are loaded from `active_document_chunks` for this `user_id`. Null or blank `source_excerpt` is skipped and is never copied from `text`. Invalid `source_location` or `extraction_source` is skipped. Each hit carries `chunkId`, `documentId`, `versionId`, `versionNumber`, `title`, `originalFilename`, `sourceExcerpt`, `retrievalText`, a parsed `SourceLocation`, `extractionSource` (`verbatim` or `vision_extracted`), and the fusion marker.
@@ -61,9 +71,23 @@ Postgres inlines `active_document_chunks`, so plans name `document_chunks`, `doc
 
 Status header, markers, prose and table checks, and the conflict table are unchanged. Table checks call `resolveSourceTable(candidate, headerSources)`.
 
+## `pnpm eval` (local benchmark CLI)
+
+- **Command:** root `pnpm eval` (exit **0** when hybrid + fixture-rerank core retrieval cases and all grounding gates pass and the disposable DB is dropped; core retrieval miss or failed cleanup → **1**).
+- **Admin DB only:** `127.0.0.1` / `localhost`, database name `postgres` only; default `postgresql://postgres:postgres@127.0.0.1:5432/postgres` with one `localhost` retry. No root `.env`, `DATABASE_URL`, or credential logging.
+- **Fixture:** deterministic 1536-d embeddings in code; realistic seed rows (CSV quoted body, pipe continuation, identifier, active `v2` with inactive `v1` history, unsupported trap, two-doc conflict, other-tenant isolation). Case expectations in `apps/api/eval/eval-expectations.json`. stdout labels oracle rerank and draft text as fixtures, not model output.
+- **Metrics (measured on this machine, 2026-12-12):**
+
+```
+recall@8 dense=1.000 lexical=1.000 hybrid_rrf=1.000 fixture_rerank=1.000 (denominator: cases with gold; unsupported has no gold)
+MRR dense=0.750 lexical=1.000 hybrid_rrf=1.000 fixture_rerank=1.000
+retrieveScopedChunks latency_ms min=15.1 median=22.6 max=43.1
+PASS eval retrieval and grounding
+```
+
 ## Later Unit 04 behavior (not built here)
 
-Multi-turn query condensation, listwise reranker provider, send/retry SSE, and the full `pnpm eval` benchmark CLI.
+Multi-turn query condensation, listwise reranker provider calls, and send/retry SSE.
 
 ## Depends on
 
@@ -71,4 +95,4 @@ Unit 03 chunk persistence, `active_document_chunks`, and embeddings.
 
 ## Done when (this slice)
 
-`pnpm typecheck`, `pnpm test`, and `pnpm build` pass, and the transaction, query, and evidence behavior above match the code. Full-unit chat and `pnpm eval` remain open.
+`pnpm typecheck`, `pnpm test`, `pnpm build`, and `pnpm eval` pass; retrieval options, bounded count, and the eval CLI match this spec. Conversation send/SSE and live provider rerank remain open.

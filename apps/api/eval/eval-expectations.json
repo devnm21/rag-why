@@ -1,0 +1,105 @@
+{
+  "retrievalCases": [
+    {
+      "id": "exact-identifier",
+      "queryText": "ZXQ4419",
+      "queryEmbeddingKey": "query_exact_id",
+      "scopeDocumentKeys": ["doc_id"],
+      "goldChunkKeys": ["chunk_id_token"],
+      "modes": {
+        "hybrid": "core",
+        "dense": "descriptive",
+        "lexical": "core",
+        "rerank": "core"
+      }
+    },
+    {
+      "id": "csv-quoted-body",
+      "queryText": "ACME,9 approved",
+      "queryEmbeddingKey": "query_csv_body",
+      "scopeDocumentKeys": ["doc_csv"],
+      "goldChunkKeys": ["chunk_csv_body"],
+      "modes": {
+        "hybrid": "core",
+        "dense": "descriptive",
+        "lexical": "core",
+        "rerank": "core"
+      }
+    },
+    {
+      "id": "pipe-continuation",
+      "queryText": "fee row SERVICE-7",
+      "queryEmbeddingKey": "query_pipe_body",
+      "scopeDocumentKeys": ["doc_pipe"],
+      "goldChunkKeys": ["chunk_pipe_body"],
+      "modes": {
+        "hybrid": "core",
+        "dense": "descriptive",
+        "lexical": "core",
+        "rerank": "core"
+      }
+    },
+    {
+      "id": "active-v2-not-v1",
+      "queryText": "policy ceiling",
+      "queryEmbeddingKey": "emb_v1_policy",
+      "scopeDocumentKeys": ["doc_versioned"],
+      "goldChunkKeys": ["chunk_v2_policy"],
+      "forbiddenChunkKeys": ["chunk_v1_policy"],
+      "modes": {
+        "hybrid": "core",
+        "dense": "descriptive",
+        "lexical": "descriptive",
+        "rerank": "core"
+      }
+    },
+    {
+      "id": "unsupported-trap",
+      "queryText": "lunar phase schedule",
+      "queryEmbeddingKey": "query_unsupported",
+      "scopeDocumentKeys": ["doc_id"],
+      "goldChunkKeys": [],
+      "modes": {
+        "hybrid": "descriptive",
+        "dense": "descriptive",
+        "lexical": "descriptive",
+        "rerank": "descriptive"
+      }
+    }
+  ],
+  "groundingCases": [
+    {
+      "id": "csv-quoted-grounding",
+      "retrievalCaseId": "csv-quoted-body",
+      "draftFixture": "STATUS: ANSWERED\n\n\"ACME,9\",approved [1]",
+      "expectedStatus": "answered",
+      "expectedValue": "approved",
+      "expectedChunkKey": "chunk_csv_body"
+    },
+    {
+      "id": "unsupported-grounding",
+      "retrievalCaseId": "unsupported-trap",
+      "draftFixture": "STATUS: ABSTAINED\n\nNo evidence.",
+      "expectedStatus": "abstained"
+    },
+    {
+      "id": "conflict-grounding",
+      "queryText": "annual limit",
+      "queryEmbeddingKey": "query_conflict",
+      "scopeDocumentKeys": ["doc_conflict_a", "doc_conflict_b"],
+      "rerankGoldChunkKeys": ["chunk_conflict_a", "chunk_conflict_b"],
+      "draftFixture": "STATUS: CONFLICT\n\n| Issue | Value |\n| --- | --- |\n| Annual limit | 10000 USD [1] |\n| Annual limit | 25000 USD [2] |",
+      "expectedStatus": "conflict",
+      "expectedChunkKeys": ["chunk_conflict_a", "chunk_conflict_b"]
+    },
+    {
+      "id": "version-no-v1-citations",
+      "retrievalCaseId": "active-v2-not-v1",
+      "draftFixture": "STATUS: ANSWERED\n\npolicy ceiling 99 [1]",
+      "expectedStatus": "answered",
+      "expectedValue": "99",
+      "expectedChunkKey": "chunk_v2_policy",
+      "forbiddenChunkKeys": ["chunk_v1_policy"]
+    }
+  ]
+}

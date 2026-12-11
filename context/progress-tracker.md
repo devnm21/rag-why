@@ -50,8 +50,10 @@ Update this file after every meaningful implementation change.
 
 - **Unit 04 hybrid retrieval**: PostgreSQL owner-scoped ready-view retrieval performs dense cosine and English FTS recall in one repeatable-read transaction. Tests verify version isolation, quoted CSV and authentic continuation headers, exact fallback for scopes up to 64 chunks, and HNSW plan selection on a 3,000-chunk fixture. Candidate evidence quotes come only from stored source excerpts.
 
+- **Unit 04 eval + retrieval shortlist (2026-12-12, worktree `t3-ec76a055`, branch `t3/eval-retrieval-shortlist`)** — `retrieveScopedChunks` options `candidateLimit` (1–50, default 8), `includeLegRankings`, bounded `citableEmbeddedCount` (cap 65), marker **0** when `candidateLimit > 8`. Root `pnpm eval` → `@rag/shared` build + `apps/api/src/eval/cli.ts` on disposable `rag_why_eval_*` Postgres (local admin `postgres` DB only). Oracle fixture rerank/draft; expectations in `apps/api/eval/eval-expectations.json`. **Verified:** `pnpm eval` exit **0**, `pnpm typecheck` **0**, `pnpm test` **0**, `pnpm build` **0**.
+
 ## In Progress
-- Unit 04 answer runtime, SSE, and eval CLI.
+- Unit 04 answer runtime and SSE.
 - Unit 07 workspace and conversation wiring, including the Source Inspector browser check.
 - **Unit 08** — local Docker packaging done in sibling worktree; **Azure Bicep package** (`deploy/azure/`) authored and **locally checked** (`bash deploy/azure/check.sh` exit 0) in worktree `t3-06b7bbd0` / branch `t3/azure-deployment-package`. **Not deployed**; Unit 08 not fully closed.
 

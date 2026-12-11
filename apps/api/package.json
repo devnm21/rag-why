@@ -13,7 +13,8 @@
     "start:blob-worker": "node dist/src/blob-worker.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "db:migrate": "tsx src/db/migrate.ts"
+    "db:migrate": "tsx src/db/migrate.ts",
+    "eval": "tsx src/eval/cli.ts"
   },
   "dependencies": {
     "@azure/storage-blob": "^12.34.0",
