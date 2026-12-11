@@ -17,4 +17,3 @@ tmp/
 *.log
 CLAUDE.local.md
 .vercel/
-context/specs/

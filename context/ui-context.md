@@ -17,7 +17,7 @@ Define all color tokens as CSS custom properties in `apps/web/src/app/globals.cs
 | Citation highlight wash | `--bg-citation-highlight` | `#FEF3C7` |
 | Primary ink text | `--text-primary` | `#161615` |
 | Secondary body text | `--text-secondary` | `#4A4945` |
-| Muted metadata / timestamps | `--text-muted` | `#78766F` |
+| Muted metadata / timestamps | `--text-muted` | `#625F55` |
 | Primary brand accent (deep slate-indigo) | `--accent-primary` | `#1E3A5F` |
 | Primary accent hover | `--accent-primary-hover` | `#162C49` |
 | Citation pill surface | `--accent-citation-bg` | `#EBF2FA` |
@@ -73,3 +73,23 @@ Define all color tokens as CSS custom properties in `apps/web/src/app/globals.cs
 
 - `lucide-react` stroke icons only (`strokeWidth={1.75}`).
 - Standard sizes: `h-3.5 w-3.5` inside badges/citation pills, `h-4 w-4` in buttons and list rows, `h-5 w-5` in empty states.
+
+## Contrast Corrections (2026-12-12, WCAG AA re-audit)
+
+Measured failures in the original tokens: `--text-muted #78766F` was 4.24:1 on `--bg-base` (now `#625F55`, 5.96:1 on canvas / 6.39:1 on surface). Dark accent used as *text* `#4A7FC1` was 4.09:1 on dark surface — dark theme now splits accent into **fill** `--accent-primary #35619E` (white button text ≈5.5:1) and **text** `--accent-text #7FA6D9` (6.71:1 on dark surface). All other light/dark state token pairs measured ≥4.5:1 for text. Components must use `--accent-text` (not `--accent-primary`) for accent-colored *text* on dark surfaces.
+
+Dark theme token values (same variable names, dark values): `--bg-base #151412`, `--bg-surface #1E1D1A`, `--bg-subtle #26241F`, `--bg-hover #2E2C26`, `--bg-citation-highlight #3A3110`, `--text-primary #F1EEE3`, `--text-secondary #C7C2B2`, `--text-muted #979180`, `--accent-primary #35619E`, `--accent-primary-hover #2A518A`, `--accent-text #7FA6D9`, `--accent-citation-bg #1E3A5F`, `--accent-citation-fg #B9D2F2`, `--border-default #36332B`, `--border-strong #55503F`, `--state-success #86EFAC` on `#14532D`, `--state-warning #FBBF24` on `#453108`, `--state-abstain #A5BAD6` on `#242E3D`, `--state-error #FCA5A5` on `#450A0A`.
+
+## Interaction Contracts (2026-12-12 design review revision)
+
+These contracts govern Penpot page `12 · Revised Handoff` and the rewired prototype (page `11`). Handoff annotations live *outside* the boards, never as in-product copy.
+
+- **Scope (per turn, explicit):** The exact document set for the next message is shown beside the composer (scope chip with document/version names + count) and is editable before sending. Sent turns display the scope they actually used. A starter question identifies its document in the chip before sending and in the submitted turn. With zero documents selected, Send is disabled and **Choose documents** is reachable; the composer never silently broadens scope. The vault row highlight indicates focus/inspection, *not* chat selection.
+- **Version activation:** Uploading a replacement shows `v1 Active · v2 Preparing` until activation. While v2 is preparing or failed, new turns still use v1 for that document. Activation is atomic; the next submitted turn uses v2. Success and failure are both messaged in-line. Historical messages keep the version they cited (badged `v1 (superseded)`).
+- **Rollback:** Version history is its own surface. Rolling back uses the same **Make active** action with a confirmation naming the version that will become current ("New answers will cite v1. v2 remains in history.").
+- **Deletion:** Hard delete removes the document, all versions, chunks/embeddings, and the blob. **Earlier chat text and stored citation snapshots survive** (immutable message snapshots) but render as `Source deleted` with the excerpt unavailable. The document-level confirmation must state exactly this before the user confirms.
+- **Answer states:** `abstained` copy is *"I couldn't find enough evidence in the selected documents to answer this."* plus what is missing. `conflict_flagged` shows both terms with document name, date where known, and a citation for each, with a way to inspect both sources. Interrupted streams render `Answer interrupted` with **Retry question** (retry replaces the interrupted attempt, original prompt + scope preserved). Streaming announces completion to assistive tech, not each token.
+- **Inspector:** Header always shows filename + cited version + location together (PDF `p. N`; Markdown heading path + line range; TXT line range; CSV row reference — where available). Excerpt sits above the source view. **Open source** is available when the file exists. If the preview fails, the excerpt stays readable with a "Preview unavailable" state. Vision-derived table excerpts are labelled *Extracted text* unless verified verbatim. Closing (×/Esc/back) returns focus to the invoking citation and restores scroll/draft.
+- **Upload & processing:** Status is per-file and simple (`Preparing` / `Ready` / `Failed — action`), not a pipeline timeline; users may leave and return to a recognizable state. Mixed batches report each file's outcome; ready files are usable while others finish. A locked PDF says *"This PDF is password-protected. Choose an unlocked copy."* (rejected = choose another file; retryable processing error = **Retry** — distinct actions). In v1, a document is askable only at atomic `Ready` (brief generation is part of preparation; other ready documents remain usable).
+- **First-run & auth:** Field label is **Email**. File limits sit next to the chooser. Before first upload, plain-language data handling states what text is sent for AI processing (extracted document text to the configured AI provider) and what deletion removes. Signup and credential-error states are designed, with errors inline and focus moved to the error summary.
+- **Responsive/A11Y:** At 320 CSS px with 200% text the full journey (upload → scope → send → inspect → return) works without horizontal page scroll; wide tables scroll within their own region. Citation and page controls have accessible names; dialogs/sheets trap and return focus; progress/finish states are announced (`aria-live`) without per-token chatter. Verify hit areas (≥40px), focus order/visibility, and contrast in implementation tests, not by mockup inspection alone.

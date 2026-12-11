@@ -4,17 +4,19 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-- Phase 0.5: Monorepo Boilerplate Ready (Paused before Unit 01 implementation per user instruction)
+- Phase 0 Complete: Context, Boilerplate, Azure Primitives, Penpot `12 · Revised Handoff` & 8-Unit Build Plan Approved (Paused before Unit 01)
 
 ## Current Goal
 
-- Hold at clean, verified monorepo boilerplate (`@rag/shared`, `@rag/api`, `@rag/web`, `docker-compose.yml` with `pgvector:pg16` + `azurite`) while UI designs finalize, then begin `Unit 01` on user signal.
+- Ready to draft `context/specs/01-db-and-better-auth.md` and implement `Unit 01` on user go-ahead.
 
 ## Completed
 
 - Initialized Six-File Context System (`CLAUDE.md`, `AGENTS.md`, `context/*`, `context/specs/00-build-plan.md`, `context/specs/01-monorepo-and-schema.md`).
 - Provisioned Azure resource group `rg-rag-why` (`eastus2`) on `pydev21@gmail.com`: Azure AI Services (`ragwhy-ai-dn2612` with `gpt-4o`, `gpt-4.1-mini`, `text-embedding-3-small`), private Azure Blob Storage (`ragwhystoredn2612` / `documents`), and Azure Storage Queues (`document-ingest`, `document-ingest-poison`, `blob-delete`), and wrote gitignored `.env`.
 - Scaffolded clean monorepo boilerplate (`pnpm-workspace.yaml`, `docker-compose.yml`, `packages/shared`, `apps/api` Express + worker entrypoints, `apps/web` Next.js + Tailwind + `ui-context.md` CSS variables).
+- Created full Penpot design set for ViralLens Document Chat via Penpot MCP (local server, session `3cpjflprpj`): token set `rag-why` (26 color/radius tokens from `ui-context.md`) + 9 boards across 8 pages — Tokens/Components, Auth, Workspace empty vault, Orientation (Document Briefs), Grounded chat w/ citations+table, Trust States (abstained/conflict/processing/failed/superseded), Source Inspector, Upload replace-as-v2 modal + version history, Mobile chat + inspector sheet. Rebuildable scripts + PNG exports in `design/penpot/` (`README.md` documents the flow and Plugin API gotchas). Geist is not bundled in Penpot, so Inter + IBM Plex Mono are used (spec fallbacks). Follow-up variants added: `08 · Dark Mode` (4 boards), `09 · Tablet` (rail portrait, inspector overlay, landscape), `10 · Processing & Empty States` (ingest pipeline detail, no-docs-in-scope, brief-generation skeletons), and `11 · Prototype Flow` (SVG-copy boards wired with 17 hotspot click interactions: Auth→Orientation→Chat→Inspector, inspector ×→back, upload Replace→Chat / Keep→Orientation).
+- Applied 2026-12-12 design-review revisions: new Penpot page `12 · Revised Handoff` (9 boards: signup+credential-error auth, first-upload with limits beside chooser + plain-language data handling, simple per-file Preparing/mixed-batch outcomes, Document briefs with search + New chat + scope-beside-composer, chat with per-turn scope line + citation on the table + streaming/interrupted-retry/abstained/conflict-both-sources states, version-activation own surface with Make active, deletion confirmation stating historical-chat effect + Source-deleted state, inspector with filename+version+location/Open source/preview-failure fallback/MD-TXT-CSV locations, 320px mobile with keyboard + table scroll region) and prototype v2 on page 11 (signup→upload→Preparing→briefs→chat→table citation→inspector→back, 15 hotspot interactions, upload branch). Contracts + AA token corrections (light muted `#78766F` 4.24:1 → `#625F55`; dark accent split fill `#35619E` / text `#7FA6D9`) recorded in `context/ui-context.md` (§ Contrast Corrections, § Interaction Contracts). Pages 01–10 kept as reference; page 12 + prototype v2 are the handoff source of truth.
 
 ## In Progress
 
@@ -22,18 +24,19 @@ Update this file after every meaningful implementation change.
 
 ## Next Up
 
-- **Unit 02**: `argon2id` Session Auth, Rate Limiting & Multi-Tenant Isolation Tests.
-- **Unit 03**: Streaming `BlobStore` + `IngestionQueue` (`@azure/storage-blob` + `@azure/storage-queue`), Revision Lifecycle, Rollback & Transactional Hard Delete.
+- **Unit 01**: Shared Contracts, `pgvector` Schema & `Better Auth` Foundation (`01-db-and-better-auth.md`).
+- **Unit 02**: Document Vault, Versioning, `Make active` Rollback & Hard Delete API (`02-document-vault-api.md`).
 
 ## Open Questions
 
-- None — all stack, storage, messaging, and Azure cloud decisions are locked and provisioned.
+- None — all product, UX (`12 · Revised Handoff`), auth (`Better Auth`), reranking (`gpt-4.1-mini`), streaming, storage, queue, and Azure cloud decisions are approved.
 
-## Locked Infrastructure Decisions
+## Locked Infrastructure & Architecture Decisions
 
-- **Target Cloud**: 100% Azure (`Azure Container Apps` for `apps/web` + `apps/api`, `Azure Database for PostgreSQL Flexible Server` with `vector` extension, `Azure Blob Storage`, and `Azure AI Foundry` for `gpt-4.1` / `gpt-4.1-mini` / `text-embedding-3-small` / `Cohere Rerank 4.0 Fast`) in a dedicated resource group (`rg-rag-why`) on `pydev21@gmail.com` (`Azure subscription 1`, via `AZURE_CONFIG_DIR=~/.azure-personal`).
-- **PDF Table Extraction**: Dropped Azure Document Intelligence completely so we don't outsource a core take-home engineering problem or introduce separate codepaths for local reviewers. Built 100% in-house in TypeScript using `pdfjs-dist` coordinate/ruling-line inspection + `@napi-rs/canvas` page rendering + `gpt-4.1-mini` Vision Markdown extraction on table/complex pages.
-- **Credential Setup**: Provision Azure AI Foundry and Blob Storage resources via `AZURE_CONFIG_DIR=~/.azure-personal az` directly into local gitignored `.env`.
+- **Target Cloud**: 100% Azure (`Azure Container Apps` for `apps/web`, `apps/api`, and KEDA `azure-queue` `minReplicas: 0` serverless `worker`; `Azure Database for PostgreSQL Flexible Server` with `vector` extension; `Azure Blob Storage` + `Azure Storage Queues`; and `Azure OpenAI` `gpt-4o`, `gpt-4.1-mini`, `text-embedding-3-small`) in `rg-rag-why` on `pydev21@gmail.com` (`AZURE_CONFIG_DIR=~/.azure-personal`).
+- **Auth**: Self-hosted `Better Auth` (Express 5 `toNodeHandler` + Drizzle PostgreSQL adapter + headless React client) — zero external Clerk/Auth0 keys needed for `docker compose up`.
+- **PDF Table & Multi-Format Extraction**: In-house pure-TypeScript `HybridPdfExtractor` (`pdfjs-dist` coordinate prose + `@napi-rs/canvas` `gpt-4.1-mini` Vision Markdown tables labelled *Extracted text*) + MD/TXT line-range & CSV row-range chunking.
+- **Reranking & Streaming Citations**: Hybrid recall (`SET LOCAL hnsw.iterative_scan = 'relaxed_order'` + `tsvector`) + `gpt-4.1-mini` listwise reranking (no 3rd-party Cohere Marketplace billing), deterministic `[1]..[8]` chunk map + status header SSE stream, and `pdfjs` (`react-pdf`) Source Inspector with quote highlighting + fallback.
 
 ## Architecture Decisions
 
