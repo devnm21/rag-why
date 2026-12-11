@@ -3,7 +3,7 @@
 import type { CitationSnapshot } from "@rag/shared";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import { exactVersionFileUrl, openSourceUrl } from "../../lib/inspector/location";
 import { deriveInspectorView } from "../../lib/inspector/state";
 
@@ -27,9 +27,9 @@ export type SourceInspectorProps = {
   source: InspectorSource;
   /** Set only when the parent already decided these two are the opposing pair. */
   opposingSource?: InspectorSource;
-  /** Parent chooses which exact version the single PDF viewer shows. Required when opposingSource is set; ignored otherwise. */
-  selectedVersionId?: string;
-  onSelectSource?: ((versionId: string) => void) | undefined;
+  /** Parent chooses which citation (by marker) the single PDF viewer shows. Required when opposingSource is set; ignored otherwise. */
+  selectedMarker?: number;
+  onSelectSource?: ((marker: number) => void) | undefined;
   /** Called once when the exact-version file request returns 404. Parent revalidates detail. */
   onExactSourceMissing?: ((versionId: string) => void) | undefined;
   onClose?: (() => void) | undefined;
@@ -48,7 +48,7 @@ function SourceCard({
   selectable: boolean;
   selected: boolean;
   showCardHeader: boolean;
-  onSelect?: ((versionId: string) => void) | undefined;
+  onSelect?: ((marker: number) => void) | undefined;
 }) {
   const { citation } = item;
   const view = deriveInspectorView(citation, {
@@ -93,7 +93,7 @@ function SourceCard({
           type="button"
           className="inspector-card-main"
           aria-pressed={selected}
-          onClick={() => onSelect?.(citation.versionId)}
+          onClick={() => onSelect?.(citation.marker)}
         >
           {showCardHeader ? header : null}
           {body}
@@ -122,7 +122,7 @@ function SourceCard({
 export function SourceInspector({
   source,
   opposingSource,
-  selectedVersionId,
+  selectedMarker,
   onSelectSource,
   onExactSourceMissing,
   onClose,
@@ -133,9 +133,13 @@ export function SourceInspector({
   const pair = opposingSource !== undefined;
   const sources = pair ? [source, opposingSource] : [source];
   const selectedItem = pair
-    ? sources.find((item) => item.citation.versionId === selectedVersionId)
+    ? sources.find((item) => item.citation.marker === selectedMarker)
     : source;
   const selectedCitation = selectedItem?.citation;
+  const selectedCitedPage =
+    selectedCitation?.location.kind === "pdf" ? selectedCitation.location.pageStart : 1;
+  const selectedCitedPageEnd =
+    selectedCitation?.location.kind === "pdf" ? selectedCitation.location.pageEnd : 1;
   const selectedView = selectedCitation
     ? deriveInspectorView(selectedCitation, {
         currencyLabel: selectedItem.currencyLabel,
@@ -177,12 +181,12 @@ export function SourceInspector({
         <div className="inspector-cards">
           {sources.map((item) => (
             <SourceCard
-              key={item.citation.versionId}
+              key={item.citation.marker}
               item={item}
               missingVersionId={missingVersionId}
               selectable={pair}
               showCardHeader={pair}
-              selected={pair && item.citation.versionId === selectedCitation?.versionId}
+              selected={pair && item.citation.marker === selectedCitation?.marker}
               onSelect={onSelectSource}
             />
           ))}
@@ -190,11 +194,11 @@ export function SourceInspector({
 
         {selectedView?.showViewer && selectedCitation && !selectedCitation.sourceDeleted ? (
           <PdfViewer
-            key={selectedCitation.versionId}
+            key={`${selectedCitation.versionId}:${selectedCitation.marker}:${selectedCitedPage}:${selectedCitedPageEnd}`}
             url={exactVersionFileUrl(selectedCitation.documentId, selectedCitation.versionId)}
             versionId={selectedCitation.versionId}
-            citedPage={selectedCitation.location.kind === "pdf" ? selectedCitation.location.pageStart : 1}
-            citedPageEnd={selectedCitation.location.kind === "pdf" ? selectedCitation.location.pageEnd : 1}
+            citedPage={selectedCitedPage}
+            citedPageEnd={selectedCitedPageEnd}
             verbatimQuote={selectedCitation.verbatimQuote}
             extractionSource={selectedCitation.extractionSource}
             onExactSourceMissing={handleExactSourceMissing}

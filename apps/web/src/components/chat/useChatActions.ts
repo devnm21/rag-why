@@ -103,7 +103,7 @@ export function useChatActions(deps: UseChatActionsDeps) {
       marker: citation.marker,
       opposingClientTurnKey: opposing?.clientTurnKey,
       opposingMarker: opposing?.citation.marker,
-      selectedVersionId: citation.versionId,
+      selectedMarker: citation.marker,
     });
   }
 

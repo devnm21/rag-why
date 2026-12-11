@@ -233,9 +233,9 @@ export function WorkspaceShell({ email, initialTheme, initialConversationId }: W
       activeVersionByDocumentId={activeVersionByDocumentId}
       presentation={inspectorPresentationKind}
       invokerRef={invokerRef}
-      onSelectSource={(versionId) =>
+      onSelectSource={(marker) =>
         setInspector((previous) =>
-          previous ? { ...previous, selectedVersionId: versionId } : previous,
+          previous ? { ...previous, selectedMarker: marker } : previous,
         )
       }
       onExactSourceMissing={() => void chat.reconcileConversation()}

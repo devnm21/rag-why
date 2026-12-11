@@ -13,7 +13,7 @@ export type InspectorSelection = {
   marker: number;
   opposingClientTurnKey?: string;
   opposingMarker?: number;
-  selectedVersionId?: string;
+  selectedMarker?: number;
 };
 
 type WorkspaceInspectorProps = {
@@ -22,7 +22,7 @@ type WorkspaceInspectorProps = {
   activeVersionByDocumentId: ReadonlyMap<string, string | null>;
   presentation: InspectorPresentation;
   invokerRef: RefObject<HTMLElement | null>;
-  onSelectSource: (versionId: string) => void;
+  onSelectSource: (marker: number) => void;
   onExactSourceMissing: () => void;
   onClose: () => void;
 };
@@ -76,7 +76,7 @@ export function WorkspaceInspector({
           ? { citation: opposingCitation, currencyLabel: currencyFor(opposingCitation) }
           : undefined
       }
-      selectedVersionId={selection.selectedVersionId}
+      selectedMarker={selection.selectedMarker}
       onSelectSource={onSelectSource}
       onExactSourceMissing={onExactSourceMissing}
       onClose={onClose}

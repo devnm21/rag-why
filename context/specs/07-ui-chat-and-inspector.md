@@ -51,8 +51,8 @@ export type SourceInspectorProps = {
   /** Present only when the parent already chose this opposing pair. */
   opposingSource?: InspectorSource;
   /** Required to open the viewer when `opposingSource` is set. */
-  selectedVersionId?: string;
-  onSelectSource?: (versionId: string) => void;
+  selectedMarker?: number;
+  onSelectSource?: (marker: number) => void;
   /** Fired once for an HTTP 404 on that exact version. Parent revalidates. */
   onExactSourceMissing?: (versionId: string) => void;
   onClose?: () => void;
@@ -87,7 +87,7 @@ The viewer readout `page {current} of {numPages}` comes from pdf.js and stays se
 ## Presenter behavior
 
 - One `source` renders filename, version, location, the excerpt, and Open source. A PDF also gets one viewer.
-- `opposingSource` renders the heading `Inspect both sources`, two cards, and one viewer. Each card calls `onSelectSource(versionId)`. The viewer opens only when `selectedVersionId` equals one of those two version ids. The component does not treat an array of citations as a conflict.
+- `opposingSource` renders `Inspect both sources` and two cards. A selected marker opens the single viewer for that citation. Each card calls `onSelectSource(marker)`, so two citations can show different pages of the same exact file version.
 - `verbatimQuote` keeps its line breaks (`white-space: pre-wrap`). `verbatim` is labelled `Verbatim excerpt`. `vision_extracted` is labelled `Extracted text`.
 - `sourceDeleted` shows filename, version, optional currency, location, and `Source deleted`. It shows no excerpt, viewer, page controls, or Open source.
 - An exact-version HTTP `404` latches that `versionId` as unavailable, hides the excerpt and Open source, and calls `onExactSourceMissing` once. pdfjs-dist 4.10.38 maps that `404` to `MissingPDFException` (name `MissingPDFException`, no `status` property; errors crossing the worker boundary are restored by name), so detection is by that name, with a raw `status === 404` fallback. The copy is `This exact source version is unavailable.` It is not `Source deleted`. A 404 for another version does not clear the selected source. The presenter does not confirm deletion.

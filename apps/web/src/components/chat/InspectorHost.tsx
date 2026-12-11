@@ -8,8 +8,8 @@ import type { InspectorPresentation } from "../../lib/chat/focus";
 export type InspectorHostProps = {
   source: InspectorSource;
   opposingSource?: InspectorSource | undefined;
-  selectedVersionId?: string | undefined;
-  onSelectSource?: ((versionId: string) => void) | undefined;
+  selectedMarker?: number | undefined;
+  onSelectSource?: ((marker: number) => void) | undefined;
   onExactSourceMissing?: ((versionId: string) => void) | undefined;
   onClose: () => void;
   presentation: InspectorPresentation;
@@ -23,7 +23,7 @@ export type InspectorHostProps = {
 export function InspectorHost({
   source,
   opposingSource,
-  selectedVersionId,
+  selectedMarker,
   onSelectSource,
   onExactSourceMissing,
   onClose,
@@ -36,7 +36,7 @@ export function InspectorHost({
         <SourceInspector
           source={source}
           opposingSource={opposingSource}
-          selectedVersionId={selectedVersionId}
+          selectedMarker={selectedMarker}
           onSelectSource={onSelectSource}
           onExactSourceMissing={onExactSourceMissing}
           onClose={onClose}
@@ -55,7 +55,7 @@ export function InspectorHost({
       <SourceInspector
         source={source}
         opposingSource={opposingSource}
-        selectedVersionId={selectedVersionId}
+        selectedMarker={selectedMarker}
         onSelectSource={onSelectSource}
         onExactSourceMissing={onExactSourceMissing}
         onClose={onClose}
