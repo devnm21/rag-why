@@ -324,7 +324,7 @@ export async function deleteDocumentWithCleanup(
     }
   }
 
-  await scrubCitationsForDocument(tx, userId, documentId, versions);
+  await scrubCitationsForDocument(tx, userId, documentId);
 
   await tx
     .update(documents)
@@ -340,12 +340,16 @@ async function scrubCitationsForDocument(
   tx: DbOrTx,
   userId: string,
   documentId: string,
-  versions: VersionRecord[],
 ): Promise<void> {
+  const citationNeedle = JSON.stringify([{ documentId }]);
   const rows = await tx
     .select({ id: messages.id, citations: messages.citations })
     .from(messages)
-    .where(eq(messages.userId, userId));
+    .where(
+      and(eq(messages.userId, userId), sql`${messages.citations} @> ${citationNeedle}::jsonb`),
+    )
+    .orderBy(messages.id)
+    .for("update");
 
   for (const row of rows) {
     if (!row.citations || !Array.isArray(row.citations)) {
@@ -374,7 +378,10 @@ async function scrubCitationsForDocument(
       };
     });
     if (changed) {
-      await tx.update(messages).set({ citations: next }).where(eq(messages.id, row.id));
+      await tx
+        .update(messages)
+        .set({ citations: next })
+        .where(and(eq(messages.id, row.id), eq(messages.userId, userId)));
     }
   }
 }

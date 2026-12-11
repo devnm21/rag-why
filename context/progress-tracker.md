@@ -7,11 +7,11 @@ Update this file after every meaningful implementation change.
 - **Units 01 and 05 complete** — Database, shared contracts, Better Auth API, and web auth/theme.
 - **Unit 06 shell slice landed** — Protected workspace, vault navigation, overlays, and empty orientation. The unit is not complete: upload, server briefs, update/delete, and chat are still unbuilt.
 - **Unit 03 extraction slice landed** — `extractAndChunk` for PDF, Markdown, text, and CSV. Queue claim, persistence, embeddings, briefs, and `worker.ts` are still unbuilt.
-- **Unit 02 vault API merged from `4d007d8`** — Replacement-only upload, auth, tenant vault, and async blob purge are in this tree. Citation scrub still rewrites a shared message array without a row lock; two same-tenant deletes can restore one deleted quote. That lock fix is the open follow-up. Combined install keeps `pdfjs-dist` `4.10.38` and `@napi-rs/canvas` `0.1.65` for extraction and adds Unit 02 Azure/busboy dependencies.
+- **Unit 02 vault API merged from `4d007d8`** — Replacement-only upload, auth, tenant vault, async blob purge, and locked citation scrub on delete are in this tree (citation-scrub lock follow-up landed on this branch). Combined install keeps `pdfjs-dist` `4.10.38` and `@napi-rs/canvas` `0.1.65` for extraction and adds Unit 02 Azure/busboy dependencies.
 
 ## Current Goal
 
-- Lock citation scrub so concurrent deletes of distinct documents that share a message cannot restore a scrubbed quote. Do not start Unit 04 chat finalization.
+- Unit 02 citation-scrub lock is done on this branch; parent can integrate. Do not start Unit 04 chat finalization here.
 
 ## Completed
 
@@ -29,14 +29,12 @@ Update this file after every meaningful implementation change.
 - **Unit 03 extraction slice (2026-12-12)**: `extractAndChunk` in `apps/api/src/ingest` for PDF, Markdown, text, and CSV. PDF evidence stays on one page. Prose is pdfjs reading order (`verbatim`, highlightable). Table structure and sparse image pages render one PNG at a time through `@napi-rs/canvas` 0.1.65 and an injected `VisionExtractor` (`vision_extracted`, not highlightable). Inherited table headers are retrieval context only; a local header wins. Markdown heading paths, original line spans, CSV logical rows, and a 600/800 token split are covered. Follow-up (`t3/table-row-evidence`): vision tables emit row-level pack units (splits on row boundaries, retrieval-only header repeat), mixed `table_structure` pages keep caption/trailing native prose outside the grid y-span, oversized body rows hard-split without column headers on fragments, pdf.js `destroy`/`cleanup`, and regression tests for mixed pages, row packing, and fat rows. Verified `pnpm typecheck`, `pnpm test`, and `pnpm build` in this worktree. **Unit 03 is not complete.** Queue claim, chunk persistence, embeddings, document briefs, and `worker.ts` remain a later slice. No shared-schema or migration change.
 
 ## In Progress
-
-- Unit 02 citation-scrub lock: concurrent deletes of distinct documents that share a message.
 - Unit 06 live vault integration against the Unit 02 API. Spec: `context/specs/06-ui-vault-and-orientation.md`.
 - Unit 03 worker integration (queue claim, persistence, embeddings, briefs, and worker entrypoint).
 
 ## Next Up
 
-- **Unit 02 follow-up**: serialize citation scrubs on the locked message row before parent integrates `4d007d8`.
+- **Unit 02**: cherry-pick or merge citation-scrub lock from this branch before widening `4d007d8` integration if not already included.
 - **Unit 03 remainder**: wire `extractAndChunk` into the ingestion worker. Do not treat the extraction slice as the whole unit.
 - **Unit 06 remainder**: wire the shell to the Unit 02 vault API after the citation-scrub fix.
 
@@ -62,6 +60,7 @@ Update this file after every meaningful implementation change.
 
 ## Caught AI Mistakes
 
+- **Unit 02 citation scrub — lost update on shared message:** **Symptom:** deleting document A then B (same tenant, one assistant message citing both) left an active `verbatimQuote` on A even though A's row was gone. **Root cause:** `scrubCitationsForDocument` selected every owner message without `FOR UPDATE`, then each concurrent delete replaced the whole `citations` JSONB by `messages.id` only, so the later write could restore a quote the earlier delete had removed. **Fix:** select only messages whose `citations` contain the `documentId` via JSONB `@>`, `ORDER BY id FOR UPDATE`, transform in memory, update with `id` and `userId`; integration test holds the message row under `FOR UPDATE` while two deletes contend.
 - **Unit 06 shell — focus returned to an unmounted vault control:** Opening Inspect brief from the tablet/mobile vault sheet replaced that sheet, so the button that opened the brief was already gone when the dialog closed. Focus now returns to the Documents control, which stays mounted. Desktop still returns to the Inspect brief button in the inline vault.
 - **Unit 06 shell — 200% text covered the heading:** A pinned heading plus the composer was taller than a 320×700 viewport, and a sticky composer then painted over the title. The center column scrolls vertically instead. When the column is shorter than the viewport, `margin-top: auto` keeps the composer at the bottom. Measured: no horizontal page scroll, and after scrolling, Choose documents sits fully inside the 320px viewport at 200% text.
 - **Unit 06 shell — search hid vault rows and left every brief card up:** The name filter now applies to ready brief cards as well. It still does not add or remove scope selection.
@@ -108,7 +107,8 @@ Update this file after every meaningful implementation change.
   - File: closed/suffix/open ranges, multi-range `200`, `416`, `HEAD`, disposition, security headers, cross-account/wrong-parent `404` with zero `openRange` calls.
   - Summaries: list/detail queued→ready transitions, brief after ready seeding, invalid UUID `404` on GET/DELETE, and no internal keys in responses.
   - Delete/dispatch: citation scrub + async purge, orphan guard timing, malformed queue ack, multi-version delete jobs/messages, transient delete retry, duplicate delivery idempotency, delete-during-upload `404` + guard hurry/purge.
-  - **Not exercised in-process**: live `blob-worker.ts` loop (logic covered via `processBlobDeleteMessage` + recovery helpers); the PDF range-read-failure path (verified by code review, not by an injected failing read); concurrent deletes of two documents cited by one message; `apps/web` vault wiring.
+  - **Not exercised in-process**: live `blob-worker.ts` loop (logic covered via `processBlobDeleteMessage` + recovery helpers); the PDF range-read-failure path (verified by code review, not by an injected failing read); `apps/web` vault wiring.
+  - **Citation scrub lock (2026-12-12):** `documents-delete-citation-scrub-lock.integration.test.ts` — concurrent deletes of A and B on a four-citation message with held `FOR UPDATE`, other-tenant row unchanged.
 - **Combined dependency pin**: this merge keeps Unit 03's `pdfjs-dist@4.10.38` and `@napi-rs/canvas@0.1.65`. Unit 02's `^6.5.438` pin is not used, because extraction depends on the 4.10 legacy Node build. Preflight still uses `PDFDataRangeTransport` on that 4.10 build.
 
 - **Unit 01 web handoff contract (verified against Better Auth 1.7.30)**: auth base path `/api/auth/*splat`; endpoints exercised are `POST /api/auth/sign-up/email` (`{ email, password, name }`), `POST /api/auth/sign-in/email` (`{ email, password }`), `GET /api/auth/get-session` (returns `{ session, user }` or null), and `POST /api/auth/sign-out`. Sessions are `httpOnly` cookies (`better-auth.session_token`), `session.cookieCache` is disabled so sign-out is immediate, and the default password minimum is 8 characters (Better Auth default; no custom policy configured). Requests from the web app are same-origin through the Next `/api/:path*` rewrite, and auth calls must carry the public web `Origin` (`NEXT_PUBLIC_APP_URL`).
