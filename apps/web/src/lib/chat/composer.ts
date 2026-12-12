@@ -53,6 +53,18 @@ export function resolveRetryScope(input: {
   return { kind: "needs-selection" };
 }
 
+/**
+ * Viewport-aware cap for the auto-growing composer: about a third of the
+ * viewport height, never below a usable three-line box and never above
+ * 240px, so the composer cannot swallow a short or 320px-wide viewport.
+ */
+export function composerMaxHeightPx(viewportHeight: number): number {
+  if (!Number.isFinite(viewportHeight) || viewportHeight <= 0) {
+    return 160;
+  }
+  return Math.min(240, Math.max(120, Math.floor(viewportHeight * 0.35)));
+}
+
 /** Cmd/Ctrl+Enter submits; plain Enter inserts a newline; IME composition never submits. */
 export function shouldSendOnKey(input: {
   key: string;

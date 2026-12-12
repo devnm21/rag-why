@@ -1,13 +1,32 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { authClient } from "../../lib/auth/client";
 
-export function SignOutButton() {
+type SignOutButtonProps = {
+  /** Render as a compact menu item inside the account dropdown. */
+  menuItem?: boolean;
+  onPendingChange?: (pending: boolean) => void;
+  onErrorChange?: (failed: boolean) => void;
+};
+
+export function SignOutButton({
+  menuItem = false,
+  onPendingChange,
+  onErrorChange,
+}: SignOutButtonProps) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    onPendingChange?.(pending);
+  }, [pending, onPendingChange]);
+
+  useEffect(() => {
+    onErrorChange?.(failed);
+  }, [failed, onErrorChange]);
 
   async function handleSignOut() {
     if (pending) {
@@ -32,10 +51,11 @@ export function SignOutButton() {
   }
 
   return (
-    <div>
+    <div className={menuItem ? "ws-account-signout" : undefined}>
       <button
         type="button"
-        className="auth-button-secondary"
+        role={menuItem ? "menuitem" : undefined}
+        className={menuItem ? "ws-account-menu-item" : "auth-button-secondary"}
         onClick={handleSignOut}
         disabled={pending}
         aria-busy={pending}

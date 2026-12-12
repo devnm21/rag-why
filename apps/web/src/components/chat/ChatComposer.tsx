@@ -1,7 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import { Send } from "lucide-react";
+import { composerMaxHeightPx, shouldSendOnKey } from "../../lib/chat/composer";
 
 export type ChatComposerProps = {
   draftId: string;
@@ -16,7 +17,6 @@ export type ChatComposerProps = {
   selectionReviewCount: number;
   sendError: string | null;
   onDraftChange: (draft: string) => void;
-  onSendKeyDown: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void;
   onSend: () => void;
   onOpenScope: (invoker: HTMLElement) => void;
 };
@@ -34,10 +34,54 @@ export function ChatComposer({
   selectionReviewCount,
   sendError,
   onDraftChange,
-  onSendKeyDown,
   onSend,
   onOpenScope,
 }: ChatComposerProps) {
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Grow with content (typed, wrapped, or set programmatically such as a
+  // starter question), shrink again when cleared, and stop at a
+  // viewport-aware cap where the textarea scrolls internally.
+  const resizeTextarea = useCallback(() => {
+    const textarea = textareaRef.current;
+    if (!textarea) {
+      return;
+    }
+    textarea.style.height = "auto";
+    const maxHeight = composerMaxHeightPx(window.innerHeight);
+    const contentHeight = textarea.scrollHeight;
+    textarea.style.height = `${Math.min(contentHeight, maxHeight)}px`;
+    textarea.style.overflowY = contentHeight > maxHeight ? "auto" : "hidden";
+  }, []);
+
+  useEffect(() => {
+    resizeTextarea();
+  }, [draft, resizeTextarea]);
+
+  useEffect(() => {
+    window.addEventListener("resize", resizeTextarea);
+    return () => window.removeEventListener("resize", resizeTextarea);
+  }, [resizeTextarea]);
+
+  function handleKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>) {
+    // Plain Enter inserts a newline (textarea default). Cmd/Ctrl+Enter
+    // invokes the exact same onSend handler as the send button, and the
+    // shared predicate keeps IME composition from ever submitting. The
+    // handler itself guards on canSend/sendBusy, so disabled scope/busy
+    // state is preserved.
+    if (
+      shouldSendOnKey({
+        key: event.key,
+        metaKey: event.metaKey,
+        ctrlKey: event.ctrlKey,
+        isComposing: event.nativeEvent.isComposing,
+      })
+    ) {
+      event.preventDefault();
+      onSend();
+    }
+  }
+
   const askDescription = selectionReviewPending
     ? "Review your selection before asking."
     : explicitScopeCount === 0
@@ -74,12 +118,13 @@ export function ChatComposer({
         <span>{scopeText}</span>
         {scopeCountLabel ? <span> {scopeCountLabel}</span> : null}
       </p>
-      <div className="ws-composer-row">
+      <div className="ws-composer-box">
         <label htmlFor={draftId} className="sr-only">Question</label>
         <textarea
+          ref={textareaRef}
           id={draftId}
           className="ws-input ws-composer-input"
-          rows={2}
+          rows={1}
           placeholder={
             scopeCountLabel === null
               ? "Choose documents before asking."
@@ -87,17 +132,17 @@ export function ChatComposer({
           }
           value={draft}
           onChange={(event) => onDraftChange(event.target.value)}
-          onKeyDown={onSendKeyDown}
+          onKeyDown={handleKeyDown}
         />
         <button
           type="button"
-          className="ws-button-primary ws-ask-button"
+          className="ws-button-primary ws-send-button"
           disabled={!canSend || sendBusy}
           aria-disabled={!canSend || sendBusy ? "true" : undefined}
+          aria-label="Ask"
           aria-describedby={askDescriptionId}
           onClick={onSend}
         >
-          Ask
           <Send className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
         </button>
       </div>

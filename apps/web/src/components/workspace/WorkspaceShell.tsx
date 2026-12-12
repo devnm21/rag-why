@@ -22,7 +22,7 @@ import {
   type WorkspaceDocument,
   type WorkspaceShellProps,
 } from "./workspace-model";
-import { canSendQuestion, shouldSendOnKey } from "../../lib/chat/composer";
+import { canSendQuestion } from "../../lib/chat/composer";
 import { inspectorPresentation } from "../../lib/chat/focus";
 import { isConversationId, useConversationChat } from "../../lib/chat/useConversationChat";
 
@@ -381,26 +381,37 @@ export function WorkspaceShell({ email, initialTheme, initialConversationId }: W
               />
             )
           ) : catalogState === "loading" ? (
-            <p className="ws-empty-text" role="status">Loading documents…</p>
+            // On desktop the always-visible vault already announces this
+            // same catalog state; repeating it in the center is duplicate
+            // status. Non-desktop viewports (vault behind a drawer) keep it.
+            isDesktop ? null : (
+              <p className="ws-empty-text" role="status">Loading documents…</p>
+            )
           ) : catalogState === "error" ? (
-            <div className="ws-empty ws-empty--orientation" role="alert">
-              <p className="ws-empty-title">Documents could not be loaded.</p>
-              <p className="ws-empty-text">{loadError ?? "Something went wrong."}</p>
-              <button
-                type="button"
-                className="ws-button-secondary"
-                onClick={() => void loadCatalog()}
-              >
-                Try again
-              </button>
-            </div>
+            isDesktop ? null : (
+              <div className="ws-empty ws-empty--orientation" role="alert">
+                <p className="ws-empty-title">Documents could not be loaded.</p>
+                <p className="ws-empty-text">{loadError ?? "Something went wrong."}</p>
+                <button
+                  type="button"
+                  className="ws-button-secondary"
+                  onClick={() => void loadCatalog()}
+                >
+                  Try again
+                </button>
+              </div>
+            )
           ) : ready.length === 0 ? (
-            <div className="ws-empty ws-empty--orientation">
-              <p className="ws-empty-title">No briefs yet.</p>
-              <p className="ws-empty-text">A brief appears here when a document is ready.</p>
-            </div>
+            isDesktop ? null : (
+              <div className="ws-empty ws-empty--orientation">
+                <p className="ws-empty-title">No briefs yet.</p>
+                <p className="ws-empty-text">A brief appears here when a document is ready.</p>
+              </div>
+            )
           ) : visibleBriefs.length === 0 ? (
-            <p className="ws-empty-text">No documents match your search.</p>
+            isDesktop ? null : (
+              <p className="ws-empty-text">No documents match your search.</p>
+            )
           ) : (
             <BriefGrid
               documents={visibleBriefs}
@@ -424,19 +435,6 @@ export function WorkspaceShell({ email, initialTheme, initialConversationId }: W
           selectionReviewCount={state.selectionReviewIds.length}
           sendError={chat.sendError}
           onDraftChange={(draft) => dispatch({ type: "draft-changed", draft })}
-          onSendKeyDown={(event) => {
-            if (
-              shouldSendOnKey({
-                key: event.key,
-                metaKey: event.metaKey,
-                ctrlKey: event.ctrlKey,
-                isComposing: event.nativeEvent.isComposing,
-              })
-            ) {
-              event.preventDefault();
-              void handleSend();
-            }
-          }}
           onSend={() => void handleSend()}
           onOpenScope={(invoker) => openSurface("scope", invoker)}
         />

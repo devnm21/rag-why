@@ -31,15 +31,15 @@ export function ThemeToggle({ initialTheme }: ThemeToggleProps) {
       className="theme-toggle"
       onClick={toggleTheme}
       aria-label={label}
+      title={label}
     >
       <span aria-hidden="true">
         {next === "dark" ? (
-          <Moon className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+          <Moon className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
         ) : (
-          <Sun className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+          <Sun className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
         )}
       </span>
-      {label}
     </button>
   );
 }

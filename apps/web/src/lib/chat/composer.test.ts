@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { canSendQuestion, resolveRetryScope, shouldSendOnKey } from "./composer";
+import {
+  canSendQuestion,
+  composerMaxHeightPx,
+  resolveRetryScope,
+  shouldSendOnKey,
+} from "./composer";
 
 const A = "00000000-0000-4000-8000-00000000000a";
 const B = "00000000-0000-4000-8000-00000000000b";
@@ -70,6 +75,20 @@ describe("resolveRetryScope", () => {
         composerSelectionIds: [A],
       }),
     ).toEqual({ kind: "needs-selection" });
+  });
+});
+
+describe("composerMaxHeightPx", () => {
+  it("caps at 240px on tall viewports and ~35% on short ones", () => {
+    expect(composerMaxHeightPx(1200)).toBe(240);
+    expect(composerMaxHeightPx(700)).toBe(240);
+    expect(composerMaxHeightPx(400)).toBe(140);
+  });
+
+  it("never drops below a usable 120px box on very short viewports", () => {
+    expect(composerMaxHeightPx(200)).toBe(120);
+    expect(composerMaxHeightPx(0)).toBe(160);
+    expect(composerMaxHeightPx(Number.NaN)).toBe(160);
   });
 });
 

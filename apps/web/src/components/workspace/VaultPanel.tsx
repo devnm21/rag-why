@@ -1,8 +1,8 @@
 import { assertNever } from "@rag/shared";
 import { FileText, Plus, Search } from "lucide-react";
 import type { RefObject } from "react";
-import { SignOutButton } from "../auth/SignOutButton";
 import { ThemeToggle } from "../ui/ThemeToggle";
+import { AccountMenu } from "./AccountMenu";
 import type { Theme } from "../../lib/theme";
 import {
   isAskable,
@@ -213,9 +213,8 @@ export function VaultPanel({
       </div>
 
       <footer className="ws-vault-footer">
-        {email ? <p className="ws-footer-email">{email}</p> : null}
         <ThemeToggle initialTheme={initialTheme} />
-        <SignOutButton />
+        <AccountMenu email={email} />
       </footer>
     </div>
   );
