@@ -35,13 +35,7 @@ COPY --from=build /app/packages/shared/dist ./packages/shared/dist
 COPY --from=build /app/apps/api/dist ./apps/api/dist
 
 RUN pnpm install --frozen-lockfile --prod \
-    && CANVAS_NODE="$(find node_modules -path '*@napi-rs/canvas*' -name '*.node' | head -n 1)" \
-    && test -n "$CANVAS_NODE" \
-    && if ldd "$CANVAS_NODE" | grep -q 'not found'; then \
-         echo "canvas native module is missing shared libraries" >&2; \
-         ldd "$CANVAS_NODE"; \
-         exit 1; \
-       fi \
+    && node -e 'require("./apps/api/node_modules/@napi-rs/canvas").createCanvas(1, 1).toBuffer("image/png")' \
     && test -f apps/api/dist/drizzle/meta/_journal.json \
     && mkdir -p /tmp/rag-scratch \
     && chown node:node /tmp/rag-scratch
