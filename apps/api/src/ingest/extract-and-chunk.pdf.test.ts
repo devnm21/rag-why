@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { SourceLocationSchema } from "@rag/shared";
 import { extractAndChunk } from "./extract-and-chunk.js";
 import { ExtractionFailedError } from "./errors.js";
+import { buildVisionPagePrompt } from "./model-provider.js";
 import type { VisionExtractor } from "./types.js";
 import {
   buildMinimalPdf,
@@ -454,5 +455,159 @@ describe("extractAndChunk PDF", () => {
       }
       SourceLocationSchema.parse(chunk.location);
     }
+  });
+
+  it("NO_TABLE on a false table page keeps native verbatim text and clears the inherited header", async () => {
+    const vision = vi.fn(async (input) => {
+      if (input.pageNumber === 1) {
+        return { markdown: `| H1 | H2 |\n| --- | --- |\n| a | b |` };
+      }
+      if (input.pageNumber === 2) {
+        return { markdown: "NO_TABLE" };
+      }
+      return { markdown: `| c | d |\n| e | f |` };
+    });
+    const bytes = buildMinimalPdf([
+      nativeTablePage([
+        ["H1", "H2"],
+        ["a", "b"],
+        ["c", "d"],
+        ["e", "f"],
+      ]),
+      mixedNativeTablePage(
+        "Table caption",
+        [
+          ["The", "buyer", "shall"],
+          ["pay", "within", "thirty"],
+          ["days", "after", "invoice"],
+          ["and", "keep", "records"],
+        ],
+        "Notes below the grid",
+      ),
+      nativeTablePage([
+        ["c", "d"],
+        ["e", "f"],
+        ["g", "h"],
+        ["i", "j"],
+      ]),
+    ]);
+    const result = await extractAndChunk({
+      filename: "no-table.pdf",
+      bytes,
+      format: "pdf",
+      vision,
+    });
+
+    expect(vision).toHaveBeenCalledTimes(3);
+    expect(vi.mocked(vision).mock.calls[1]?.[0].reason).toBe("table_structure");
+    expect(vi.mocked(vision).mock.calls[1]?.[0].inheritedHeaderCells).toEqual(["H1", "H2"]);
+    expect(vi.mocked(vision).mock.calls[2]?.[0].pageNumber).toBe(3);
+    expect(vi.mocked(vision).mock.calls[2]?.[0].inheritedHeaderCells).toBeNull();
+
+    const page2 = result.chunks.filter(
+      (chunk) => chunk.location.kind === "pdf" && chunk.location.pageStart === 2,
+    );
+    expect(page2.length).toBeGreaterThan(0);
+    const page2Text = page2.map((chunk) => chunk.sourceExcerpt).join("\n");
+    expect(page2Text).toContain("Table caption");
+    expect(page2Text).toContain("buyer");
+    expect(page2Text).toContain("invoice");
+    expect(page2Text).toContain("records");
+    expect(page2Text).toContain("Notes below the grid");
+    expect(page2Text.match(/Table caption/g)).toEqual(["Table caption"]);
+    expect(page2Text.match(/Notes below the grid/g)).toEqual(["Notes below the grid"]);
+    expect(page2Text).not.toContain("NO_TABLE");
+    for (const chunk of page2) {
+      expect(chunk.extractionSource).toBe("verbatim");
+      expect(chunk.highlightable).toBe(true);
+    }
+
+    const page3 = result.chunks.filter(
+      (chunk) => chunk.location.kind === "pdf" && chunk.location.pageStart === 3,
+    );
+    expect(page3.length).toBeGreaterThan(0);
+    for (const chunk of page3) {
+      expect(chunk.extractionSource).toBe("verbatim");
+      expect(chunk.highlightable).toBe(true);
+      expect(chunk.retrievalText).not.toContain("| H1 | H2 |");
+      expect(chunk.sourceExcerpt).not.toContain("H1");
+    }
+  });
+
+  it("table_structure vision prose falls back to native verbatim text", async () => {
+    const visionProse =
+      "This page is multi-column contract prose.\n\nThe signature block is not a table.";
+    const vision = visionReturning(visionProse);
+    const bytes = buildMinimalPdf([
+      nativeTablePage([
+        ["Party", "Duty"],
+        ["Buyer", "Pay the fee"],
+        ["Seller", "Deliver goods"],
+        ["Counsel", "Keep records"],
+      ]),
+    ]);
+    const result = await extractAndChunk({
+      filename: "false-table.pdf",
+      bytes,
+      format: "pdf",
+      vision,
+    });
+
+    expect(vi.mocked(vision).mock.calls[0]?.[0].reason).toBe("table_structure");
+    expect(result.chunks.length).toBeGreaterThan(0);
+    const joined = result.chunks.map((chunk) => chunk.sourceExcerpt).join("\n");
+    expect(joined).toContain("Party");
+    expect(joined).toContain("Duty");
+    expect(joined).toContain("Pay the fee");
+    expect(joined).toContain("Keep records");
+    expect(joined).not.toContain("signature block");
+    expect(joined).not.toContain("contract prose");
+    for (const chunk of result.chunks) {
+      expect(chunk.extractionSource).toBe("verbatim");
+      expect(chunk.highlightable).toBe(true);
+    }
+  });
+});
+
+describe("buildVisionPagePrompt", () => {
+  it("gives sparse image pages a prose transcription prompt", () => {
+    const prompt = buildVisionPagePrompt({
+      pageNumber: 4,
+      reason: "sparse_image",
+      inheritedHeaderCells: ["H1", "H2"],
+    });
+    expect(prompt).toBe(
+      "Transcribe all visible text and tables on page 4 as clean GitHub-flavored Markdown. Preserve headings, paragraphs, and Markdown pipe tables where present. Omit code fences and commentary.",
+    );
+  });
+
+  it("gives table pages row instructions and a NO_TABLE escape hatch", () => {
+    const prompt = buildVisionPagePrompt({
+      pageNumber: 2,
+      reason: "table_structure",
+      inheritedHeaderCells: ["Fee", "Tier"],
+    });
+    expect(prompt).toBe(
+      [
+        "Return GitHub-flavored markdown for page 2 (table_structure).",
+        "If this page contains a table, return only Markdown table rows. Include a header and separator for a header visible on this page. If this page contains multi-column prose or layout text with no table, reply with exactly NO_TABLE. Omit code fences and commentary.",
+        "If no header is visible on this page, return only body rows in this column order: Fee | Tier",
+      ].join("\n"),
+    );
+    expect(prompt).not.toContain("Transcribe all visible text");
+
+    const withoutHeader = buildVisionPagePrompt({
+      pageNumber: 2,
+      reason: "table_structure",
+      inheritedHeaderCells: null,
+    });
+    expect(withoutHeader).toContain("No inherited header.");
+    expect(withoutHeader).not.toBe(
+      buildVisionPagePrompt({
+        pageNumber: 2,
+        reason: "sparse_image",
+        inheritedHeaderCells: null,
+      }),
+    );
   });
 });

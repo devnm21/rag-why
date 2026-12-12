@@ -5,7 +5,7 @@ import { assertNever } from "@rag/shared";
 import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { ExtractionFailedError } from "../errors.js";
 import type { PreparedUnit, VisionExtractor } from "../types.js";
-import { clusterTextLines } from "./reading-order.js";
+import { clusterTextLines, linesToPageText } from "./reading-order.js";
 import { detectPageTreatment, segmentsOutsideNativeTable } from "./page-treatment.js";
 import { renderPageToPng } from "./render-page.js";
 import { parseVisionMarkdownTable, parsedTableToRowUnits } from "./vision-table.js";
@@ -153,23 +153,57 @@ export async function extractPdfUnits(
                 }
               };
 
-              pushProseSegment(outsideTable?.leadingProse ?? []);
+              const pushNativePageFallback = (cause?: ExtractionFailedError): void => {
+                const fallbackProse = linesToPageText(pageLines).trim();
+                if (fallbackProse.length === 0) {
+                  if (cause) {
+                    throw cause;
+                  }
+                  throw new ExtractionFailedError(
+                    "invalid_vision_output",
+                    true,
+                    pageNumber,
+                    "Vision table output was invalid and page had no native text",
+                  );
+                }
+                inheritedHeader = null;
+                units.push({
+                  sourceExcerpt: linesToPageText(pageLines),
+                  extractionSource: "verbatim",
+                  location: pdfLocation,
+                });
+              };
 
-              const normalizeHeader = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
-              const inheritedHeaderText = normalizeHeader(inheritedHeader?.join(" ") ?? "");
-              const inheritedHeaderSeenOnPage = pageLines.some((line) =>
-                normalizeHeader(line.items.map((item) => item.text).join(" ")) === inheritedHeaderText,
-              );
-              const parsed = parseVisionMarkdownTable(
-                visionResult.markdown,
-                inheritedHeader,
-                pageNumber,
-                inheritedHeaderSeenOnPage,
-              );
-              units.push(...parsedTableToRowUnits(parsed, pageNumber));
-              inheritedHeader = parsed.localHeaderCells ?? inheritedHeader;
-
-              pushProseSegment(outsideTable?.trailingProse ?? []);
+              if (visionResult.markdown.trim().toUpperCase() === "NO_TABLE") {
+                pushNativePageFallback();
+              } else {
+                const normalizeHeader = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
+                const inheritedHeaderText = normalizeHeader(inheritedHeader?.join(" ") ?? "");
+                const inheritedHeaderSeenOnPage = pageLines.some((line) =>
+                  normalizeHeader(line.items.map((item) => item.text).join(" ")) === inheritedHeaderText,
+                );
+                try {
+                  const parsed = parseVisionMarkdownTable(
+                    visionResult.markdown,
+                    inheritedHeader,
+                    pageNumber,
+                    inheritedHeaderSeenOnPage,
+                  );
+                  pushProseSegment(outsideTable?.leadingProse ?? []);
+                  units.push(...parsedTableToRowUnits(parsed, pageNumber));
+                  inheritedHeader = parsed.localHeaderCells ?? inheritedHeader;
+                  pushProseSegment(outsideTable?.trailingProse ?? []);
+                } catch (error) {
+                  if (
+                    error instanceof ExtractionFailedError &&
+                    error.classification === "invalid_vision_output"
+                  ) {
+                    pushNativePageFallback(error);
+                  } else {
+                    throw error;
+                  }
+                }
+              }
             }
             break;
           }

@@ -1,3 +1,4 @@
+import { assertNever } from "@rag/shared";
 import { z } from "zod";
 import type { AppEnv } from "../config/env.js";
 import { postJsonWithRetry } from "../rag/provider-http.js";
@@ -28,6 +29,30 @@ export type IngestModelProvider = {
   }): Promise<WorkerBrief>;
 };
 
+export function buildVisionPagePrompt(input: {
+  pageNumber: number;
+  reason: "table_structure" | "sparse_image";
+  inheritedHeaderCells: readonly string[] | null;
+}): string {
+  switch (input.reason) {
+    case "sparse_image":
+      return `Transcribe all visible text and tables on page ${input.pageNumber} as clean GitHub-flavored Markdown. Preserve headings, paragraphs, and Markdown pipe tables where present. Omit code fences and commentary.`;
+    case "table_structure": {
+      const inherited =
+        input.inheritedHeaderCells && input.inheritedHeaderCells.length > 0
+          ? `If no header is visible on this page, return only body rows in this column order: ${input.inheritedHeaderCells.join(" | ")}`
+          : "No inherited header.";
+      return [
+        `Return GitHub-flavored markdown for page ${input.pageNumber} (table_structure).`,
+        "If this page contains a table, return only Markdown table rows. Include a header and separator for a header visible on this page. If this page contains multi-column prose or layout text with no table, reply with exactly NO_TABLE. Omit code fences and commentary.",
+        inherited,
+      ].join("\n");
+    }
+    default:
+      return assertNever(input.reason);
+  }
+}
+
 export function createIngestModelProvider(env: AppEnv): IngestModelProvider {
   const azureConfigured =
     Boolean(env.AZURE_OPENAI_ENDPOINT?.trim()) && Boolean(env.AZURE_OPENAI_API_KEY?.trim());
@@ -56,15 +81,7 @@ function createAzureProvider(env: AppEnv): IngestModelProvider {
 
   return {
     async extractPageImage(input) {
-      const inherited =
-        input.inheritedHeaderCells && input.inheritedHeaderCells.length > 0
-          ? `If no header is visible on this page, return only body rows in this column order: ${input.inheritedHeaderCells.join(" | ")}`
-          : "No inherited header.";
-      const userText = [
-        `Return GitHub-flavored markdown for page ${input.pageNumber} (${input.reason}).`,
-        "Return only Markdown table rows. Include a header and separator for a header visible on this page. Omit code fences and commentary.",
-        inherited,
-      ].join("\n");
+      const userText = buildVisionPagePrompt(input);
       const b64 = Buffer.from(input.png).toString("base64");
       const content = [
         { type: "text", text: userText },
@@ -128,15 +145,7 @@ function createOpenAiProvider(env: AppEnv): IngestModelProvider {
 
   return {
     async extractPageImage(input) {
-      const inherited =
-        input.inheritedHeaderCells && input.inheritedHeaderCells.length > 0
-          ? `If no header is visible on this page, return only body rows in this column order: ${input.inheritedHeaderCells.join(" | ")}`
-          : "No inherited header.";
-      const userText = [
-        `Return GitHub-flavored markdown for page ${input.pageNumber} (${input.reason}).`,
-        "Return only Markdown table rows. Include a header and separator for a header visible on this page. Omit code fences and commentary.",
-        inherited,
-      ].join("\n");
+      const userText = buildVisionPagePrompt(input);
       const b64 = Buffer.from(input.png).toString("base64");
       const content = [
         { type: "text", text: userText },
