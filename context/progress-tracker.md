@@ -15,6 +15,8 @@ Update this file after every meaningful implementation change.
 
 ## Current Goal
 
+- Simplified workspace and auth copy. Kept upload limits, AI processing, and deletion consequences in the relevant controls. Centered the workspace content at up to 960px.
+
 - Workspace controls polished and browser-verified on desktop, tablet and a 320px viewport at 200% text. The account dropdown consumes Escape before the enclosing Documents drawer. The composer recalculates its height when the pane width or visual viewport changes. Completed uploads stay in the vault so they no longer push the transcript down.
 
 - The approved Central US deployment and hosted verification are complete. [Open the hosted app](https://rag-why-web.proudgrass-a2d59e91.centralus.azurecontainerapps.io)

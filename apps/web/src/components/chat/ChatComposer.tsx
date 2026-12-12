@@ -10,7 +10,6 @@ export type ChatComposerProps = {
   draft: string;
   scopeText: string;
   scopeCountLabel: string | null;
-  explicitScopeCount: number;
   canSend: boolean;
   sendBusy: boolean;
   selectionReviewPending: boolean;
@@ -27,7 +26,6 @@ export function ChatComposer({
   draft,
   scopeText,
   scopeCountLabel,
-  explicitScopeCount,
   canSend,
   sendBusy,
   selectionReviewPending,
@@ -97,14 +95,6 @@ export function ChatComposer({
     }
   }
 
-  const askDescription = selectionReviewPending
-    ? "Review your selection before asking."
-    : explicitScopeCount === 0
-      ? "Choose documents before asking."
-      : draft.trim() === ""
-        ? "Write a question to ask."
-        : "Ask in the scope shown above.";
-
   return (
     <div className="ws-composer">
       {selectionReviewPending ? (
@@ -128,8 +118,8 @@ export function ChatComposer({
       {sendError ? (
         <p className="ws-doc-failure" role="alert">{sendError}</p>
       ) : null}
-      <p className="ws-scope-line">
-        <span className="ws-scope-prefix">Scope for next question:</span>{" "}
+      <p id={askDescriptionId} className="ws-scope-line">
+        <span className="ws-scope-prefix">Ask from:</span>{" "}
         <span>{scopeText}</span>
         {scopeCountLabel ? <span> {scopeCountLabel}</span> : null}
       </p>
@@ -140,11 +130,7 @@ export function ChatComposer({
           id={draftId}
           className="ws-input ws-composer-input"
           rows={1}
-          placeholder={
-            scopeCountLabel === null
-              ? "Choose documents before asking."
-              : "Ask in the scope shown above…"
-          }
+          placeholder="Ask a question…"
           value={draft}
           onChange={(event) => onDraftChange(event.target.value)}
           onKeyDown={handleKeyDown}
@@ -172,7 +158,6 @@ export function ChatComposer({
         >
           Choose documents
         </button>
-        <p id={askDescriptionId} className="ws-ask-desc">{askDescription}</p>
       </div>
     </div>
   );

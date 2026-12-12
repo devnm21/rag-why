@@ -79,12 +79,10 @@ export function VaultPanel({
             Upload documents
           </button>
           <p className="ws-upload-limits tabular-nums">
-            PDF · MD · TXT · CSV · ≤25 MB · ≤150 pages
+            PDF, MD, TXT, CSV · 25 MB max
           </p>
           <p className="ws-data-note">
-            Extracted document text, plus page images for table-heavy pages, are sent for
-            processing. Deletion removes access and excerpts immediately and purges the
-            file in the background.
+            PDFs: 150 pages max. AI processes text and some page images.
           </p>
         </div>
 
@@ -99,7 +97,7 @@ export function VaultPanel({
               id={searchId}
               type="search"
               className="ws-input ws-search-input"
-              placeholder="Search documents by name"
+              placeholder="Search by name"
               value={searchQuery}
               onChange={(event) => onSearchChange(event.target.value)}
             />
@@ -121,7 +119,6 @@ export function VaultPanel({
           <div className="ws-empty">
             <FileText className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
             <p className="ws-empty-title">No documents yet.</p>
-            <p className="ws-empty-text">Documents you add will show up here.</p>
             <button type="button" className="ws-button-secondary" onClick={onChooseFiles}>
               Choose files
             </button>
@@ -149,7 +146,7 @@ export function VaultPanel({
                         </span>
                         {document.updateState !== "none" ? (
                           <span className={`ws-status-badge ws-status-badge--${document.updateState}`}>
-                            {document.updateState === "preparing" ? "Preparing" : "Failed"}
+                            {document.updateState === "preparing" ? "Updating" : "Update failed"}
                           </span>
                         ) : null}
                         {document.versionLabel ? (
@@ -165,18 +162,8 @@ export function VaultPanel({
                       </span>
                     </div>
                   )}
-                  {document.updateState === "preparing" ? (
-                    <p className="ws-empty-text">
-                      New file is preparing. This version stays usable until it is ready.
-                    </p>
-                  ) : null}
                   {document.failureMessage ? (
                     <p className="ws-doc-failure">{document.failureMessage}</p>
-                  ) : null}
-                  {document.updateState === "failed" ? (
-                    <p className="ws-empty-text">
-                      The new file failed. This version stays usable.
-                    </p>
                   ) : null}
                   <div className="ws-row-actions">
                     {document.brief !== null ? (

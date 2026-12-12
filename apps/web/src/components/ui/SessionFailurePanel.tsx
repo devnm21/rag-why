@@ -19,9 +19,6 @@ export function SessionFailurePanel({
       <Heading id={headingId} className="text-2xl font-semibold">
         We couldn&apos;t check your session
       </Heading>
-      <p className="mt-3 text-[15px] leading-relaxed text-[var(--text-secondary)]">
-        The auth service didn&apos;t respond. Nothing was signed out.
-      </p>
       <div className="mt-6">
         <button
           type="button"

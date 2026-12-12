@@ -255,10 +255,6 @@ export function PdfViewer({
       {status === "preview-unavailable" ? (
         <div className="inspector-preview-unavailable" aria-live="polite">
           <p className="inspector-preview-title">Preview unavailable</p>
-          <p className="inspector-preview-body">
-            The PDF preview couldn&apos;t load. The excerpt above is the verified evidence for this
-            citation.
-          </p>
         </div>
       ) : null}
 

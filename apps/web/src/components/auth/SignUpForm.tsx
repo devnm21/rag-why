@@ -69,13 +69,9 @@ export function SignUpForm() {
 
   return (
     <section className="auth-card" aria-labelledby="sign-up-title">
-      <h2 id="sign-up-title" className="text-2xl font-semibold">
+      <h1 id="sign-up-title" className="text-2xl font-semibold">
         Create account
-      </h2>
-      <p className="mt-2 text-[15px] leading-relaxed text-[var(--text-secondary)]">
-        Your vault is private to this email. Nobody else can see your
-        documents.
-      </p>
+      </h1>
       {errorState ? (
         <div className="mt-5">
           <ErrorSummary errorState={errorState} summaryRef={summaryRef} />

@@ -121,20 +121,8 @@ export function DeleteDialog({
       onClose={onClose}
     >
       <div className="ws-brief-detail">
-        <p>
-          <strong>This permanently deletes this document.</strong>
-        </p>
-        <ul className="ws-delete-facts">
-          <li>
-            Access, rows, and saved excerpts are removed immediately. Nothing from this
-            document can be found, opened, or cited again.
-          </li>
-          <li>
-            Earlier answer text is preserved; its citations become Source deleted with no
-            excerpt.
-          </li>
-          <li>The stored file is purged in the background.</li>
-        </ul>
+        <p>Access ends and saved excerpts are removed immediately. The file is deleted in the background.</p>
+        <p>Previous answers stay. Their citations show “Source deleted.”</p>
         {errorMessage ? (
           <p className="ws-doc-failure" role="alert">{errorMessage}</p>
         ) : null}

@@ -63,12 +63,9 @@ export function SignInForm() {
 
   return (
     <section className="auth-card" aria-labelledby="sign-in-title">
-      <h2 id="sign-in-title" className="text-2xl font-semibold">
+      <h1 id="sign-in-title" className="text-2xl font-semibold">
         Sign in
-      </h2>
-      <p className="mt-2 text-[15px] leading-relaxed text-[var(--text-secondary)]">
-        Welcome back to your private document vault.
-      </p>
+      </h1>
       {errorState ? (
         <div className="mt-5">
           <ErrorSummary errorState={errorState} summaryRef={summaryRef} />

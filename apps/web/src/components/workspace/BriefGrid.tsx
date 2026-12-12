@@ -25,16 +25,6 @@ export function BriefGrid({ documents, onStarterQuestion }: BriefGridProps) {
             {meta.length > 0 ? (
               <p className="ws-brief-meta tabular-nums">{meta.join(" · ")}</p>
             ) : null}
-            {document.updateState === "preparing" ? (
-              <p className="ws-empty-text">
-                A new file is preparing. Questions still use this version.
-              </p>
-            ) : null}
-            {document.updateState === "failed" ? (
-              <p className="ws-empty-text">
-                The new file failed. Questions still use this version.
-              </p>
-            ) : null}
             <p className="ws-brief-summary">{brief.summary}</p>
             <div className="ws-starter-list">
               {brief.starterQuestions.map((question) => (

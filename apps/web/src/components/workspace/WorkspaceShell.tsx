@@ -349,8 +349,6 @@ export function WorkspaceShell({ email, initialTheme, initialConversationId }: W
           </h1>
           <UploadPanel
             items={uploadItems}
-            inConversation={chat.turns.length > 0 || chat.loadingConversation}
-            onChooseFiles={chooseFiles}
             onResolveChoice={handleResolveChoice}
           />
           {actionError ? (
@@ -406,7 +404,6 @@ export function WorkspaceShell({ email, initialTheme, initialConversationId }: W
             isDesktop ? null : (
               <div className="ws-empty ws-empty--orientation">
                 <p className="ws-empty-title">No briefs yet.</p>
-                <p className="ws-empty-text">A brief appears here when a document is ready.</p>
               </div>
             )
           ) : visibleBriefs.length === 0 ? (
@@ -429,7 +426,6 @@ export function WorkspaceShell({ email, initialTheme, initialConversationId }: W
           draft={state.draft}
           scopeText={scopeLabel.text}
           scopeCountLabel={scopeLabel.countLabel}
-          explicitScopeCount={explicitScopeIds.length}
           canSend={canSend}
           sendBusy={sendBusy}
           selectionReviewPending={selectionReviewPending}
