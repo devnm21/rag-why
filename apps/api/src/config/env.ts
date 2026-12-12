@@ -51,6 +51,12 @@ const EnvSchema = z
     MAX_PAGES_PER_DOC: z.coerce.number().int().positive().default(150),
     MAX_DOCS_PER_USER: z.coerce.number().int().positive().default(25),
     MAX_CHAT_TURNS_PER_HOUR: z.coerce.number().int().positive().default(60),
+    /**
+     * Comma-separated extra browser origins accepted alongside
+     * `NEXT_PUBLIC_APP_URL` (for example a Cloudflare tunnel hostname while
+     * still using `http://localhost:3000`). Empty by default.
+     */
+    EXTRA_TRUSTED_ORIGINS: z.string().optional(),
   })
   .extend(devAuthDefaults);
 

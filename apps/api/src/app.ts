@@ -15,6 +15,7 @@ import type { PublishIngestFn } from "./documents/publish-ingest.js";
 import { createStorageServices, type StorageServices } from "./storage/services.js";
 import type { ChatModels } from "./rag/chat-models.js";
 import type { HybridRetriever } from "./rag/retriever.js";
+import { trustedOrigins } from "./http/trusted-origins.js";
 
 export type CreateAppOptions = {
   db?: Db;
@@ -37,7 +38,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
 
   app.use(
     cors({
-      origin: appEnv.NEXT_PUBLIC_APP_URL,
+      origin: trustedOrigins(appEnv),
       credentials: true,
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
       allowedHeaders: ["Content-Type", "Authorization", "Cookie"],

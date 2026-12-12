@@ -3,6 +3,7 @@ import { betterAuth } from "better-auth";
 import type { AppEnv } from "../config/env.js";
 import type { Db } from "../db/index.js";
 import { schema } from "../db/domain-schema.js";
+import { trustedOrigins } from "../http/trusted-origins.js";
 
 export function createAuth(db: Db, appEnv: AppEnv) {
   return betterAuth({
@@ -12,7 +13,7 @@ export function createAuth(db: Db, appEnv: AppEnv) {
     }),
     secret: appEnv.BETTER_AUTH_SECRET,
     baseURL: appEnv.BETTER_AUTH_URL,
-    trustedOrigins: [appEnv.NEXT_PUBLIC_APP_URL],
+    trustedOrigins: trustedOrigins(appEnv),
     emailAndPassword: {
       enabled: true,
     },
