@@ -82,7 +82,6 @@ export type WorkspaceAction =
   | { type: "search-changed"; query: string }
   | { type: "open-surface"; surface: Exclude<OpenSurface, "none"> }
   | { type: "close-surface" }
-  | { type: "inspect-document"; documentId: string }
   | { type: "inspect-brief"; documentId: string }
   | { type: "delete-document"; documentId: string }
   | { type: "document-removed"; documentId: string }
@@ -92,6 +91,7 @@ export type WorkspaceAction =
       askableIds: readonly string[];
     }
   | { type: "draft-changed"; draft: string }
+  | { type: "draft-restored"; draft: string }
   | { type: "starter-question-selected"; documentId: string; question: string }
   | { type: "toggle-document-selected"; documentId: string }
   | { type: "selection-review-dismissed" }
@@ -109,8 +109,6 @@ export function workspaceReducer(
       return { ...state, openSurface: action.surface };
     case "close-surface":
       return { ...state, openSurface: "none" };
-    case "inspect-document":
-      return { ...state, inspectedDocumentId: action.documentId };
     case "inspect-brief":
       return {
         ...state,
@@ -118,7 +116,7 @@ export function workspaceReducer(
         openSurface: "brief",
       };
     case "delete-document":
-      return { ...state, inspectedDocumentId: action.documentId, openSurface: "delete" };
+      return { ...state, openSurface: "delete" };
     case "document-removed": {
       const wasInspected = state.inspectedDocumentId === action.documentId;
       const wasSelected = state.selectedDocumentIds.includes(action.documentId);
@@ -161,6 +159,8 @@ export function workspaceReducer(
     }
     case "draft-changed":
       return { ...state, draft: action.draft };
+    case "draft-restored":
+      return state.draft === "" ? { ...state, draft: action.draft } : state;
     case "starter-question-selected":
       return {
         ...state,

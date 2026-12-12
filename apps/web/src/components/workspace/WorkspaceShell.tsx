@@ -4,15 +4,14 @@ import { FolderOpen, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useReducer, useRef, useState } from "react";
 import { ChatComposer } from "../chat/ChatComposer";
-import { ChatThread } from "../chat/ChatThread";
 import { WorkspaceInspector, type InspectorSelection } from "../chat/WorkspaceInspector";
 import { useChatActions } from "../chat/useChatActions";
 import { OverlayDialog } from "../ui/OverlayDialog";
 import { BriefDialog, DeleteDialog, ScopeDialog } from "./DocumentDialogs";
-import { BriefGrid } from "./BriefGrid";
-import { UploadPanel } from "./UploadPanel";
+import { useConversationActions, useConversationList } from "./useConversationList";
 import { useDocumentCatalog } from "./useDocumentCatalog";
 import { VaultPanel } from "./VaultPanel";
+import { WorkspaceStage } from "./WorkspaceStage";
 import {
   filterDocumentsBySearch,
   formatScopeLabel,
@@ -59,6 +58,10 @@ export function WorkspaceShell({ email, initialTheme, initialConversationId }: W
     router.replace("/sign-in");
   }
 
+  const conversationList = useConversationList({
+    onUnauthorized: handleUnauthorized,
+  });
+
   const chat = useConversationChat({
     onUnauthorized: handleUnauthorized,
     onConversationIdChange: (conversationId) => {
@@ -69,6 +72,8 @@ export function WorkspaceShell({ email, initialTheme, initialConversationId }: W
         });
       }
     },
+    onConversationCreated: conversationList.prepend,
+    onConversationsChanged: conversationList.refresh,
   });
 
   const {
@@ -191,7 +196,7 @@ export function WorkspaceShell({ email, initialTheme, initialConversationId }: W
     selectedDocumentIds: explicitScopeIds,
     selectionReviewPending,
   });
-  const sendBusy = chat.busyTurnKey !== null;
+  const sendBusy = chat.busyTurnKey !== null || chat.loadingConversation;
 
   const { handleNewChat, handleSend, handleRetry, openInspectorFor, closeInspector } =
     useChatActions({
@@ -213,6 +218,7 @@ export function WorkspaceShell({ email, initialTheme, initialConversationId }: W
       },
       closeSurfaces: () => dispatch({ type: "close-surface" }),
       clearDraft: () => dispatch({ type: "draft-changed", draft: "" }),
+      restoreDraft: (restored) => dispatch({ type: "draft-restored", draft: restored }),
       setInspector,
       inspector,
       draftId,
@@ -222,6 +228,21 @@ export function WorkspaceShell({ email, initialTheme, initialConversationId }: W
         router.replace("/workspace", { scroll: false });
       },
     });
+
+  const conversationActions = useConversationActions({
+    activeConversationId: chat.conversationId,
+    vaultDialogOpen,
+    unauthorized: unauthorizedRef,
+    loadConversation: chat.loadConversation,
+    removeConversation: conversationList.removeConversation,
+    onInvalidateInspector: () => {
+      invalidateInspectorRef.current?.();
+    },
+    onCloseInspector: () => setInspector(null),
+    onCloseVault: () => dispatch({ type: "close-surface" }),
+    onDeletedActive: handleNewChat,
+    replaceUrl: (href) => router.replace(href, { scroll: false }),
+  });
 
   const activeVersionByDocumentId = useMemo(
     () =>
@@ -253,7 +274,6 @@ export function WorkspaceShell({ email, initialTheme, initialConversationId }: W
       documents={workspaceDocuments}
       filteredDocuments={filteredDocuments}
       searchQuery={state.searchQuery}
-      inspectedDocumentId={state.inspectedDocumentId}
       email={email}
       initialTheme={initialTheme}
       searchId={`search-${searchId}`}
@@ -262,11 +282,16 @@ export function WorkspaceShell({ email, initialTheme, initialConversationId }: W
       loadErrorMessage={loadError}
       onRetryLoad={() => void loadCatalog()}
       onSearchChange={(query) => dispatch({ type: "search-changed", query })}
-      onInspectDocument={(documentId) => dispatch({ type: "inspect-document", documentId })}
       onInspectBrief={handleInspectBrief}
       onChooseFiles={chooseFiles}
       onRetryDocument={(document) => void handleRetryDocument(document)}
       onDeleteRequest={handleDeleteRequest}
+      conversations={conversationList.conversations}
+      conversationsReady={conversationList.ready}
+      activeConversationId={chat.conversationId}
+      onOpenConversation={conversationActions.openConversation}
+      onDeleteConversation={conversationActions.deleteConversationById}
+      onFilesDropped={handleFilesSelected}
     />
   );
 
@@ -343,82 +368,36 @@ export function WorkspaceShell({ email, initialTheme, initialConversationId }: W
             New chat
           </button>
         </div>
-        <div className="ws-center-scroll">
-          <h1 className="ws-page-title">
-            {chat.turns.length > 0 ? "Conversation" : "Document briefs"}
-          </h1>
-          <UploadPanel
-            items={uploadItems}
-            onResolveChoice={handleResolveChoice}
-          />
-          {actionError ? (
-            <p className="ws-doc-failure ws-action-error" role="alert">{actionError}</p>
-          ) : null}
-          {chat.threadError ? (
-            <p className="ws-doc-failure ws-action-error" role="alert">{chat.threadError}</p>
-          ) : null}
-          {chat.turns.length > 0 || chat.loadingConversation ? (
-            chat.loadingConversation && chat.turns.length === 0 ? (
-              <p className="ws-empty-text" role="status">Loading conversation…</p>
-            ) : (
-              <ChatThread
-                turns={chat.turns}
-                storedScopeFor={chat.storedScopeFor}
-                readyDocumentIds={ready.map((document) => document.id)}
-                composerSelectionIds={state.selectedDocumentIds}
-                onCitationClick={(clientTurnKey, citation, invoker) =>
-                  openInspectorFor(clientTurnKey, citation, invoker)
-                }
-                onInspectBoth={(clientTurnKey, left, right, invoker) =>
-                  openInspectorFor(clientTurnKey, left, invoker, {
-                    clientTurnKey,
-                    citation: right,
-                  })
-                }
-                onRetry={handleRetry}
-                onCheckAgain={(clientTurnKey) => void chat.checkAgain(clientTurnKey)}
-              />
-            )
-          ) : catalogState === "loading" ? (
-            // On desktop the always-visible vault already announces this
-            // same catalog state; repeating it in the center is duplicate
-            // status. Non-desktop viewports (vault behind a drawer) keep it.
-            isDesktop ? null : (
-              <p className="ws-empty-text" role="status">Loading documents…</p>
-            )
-          ) : catalogState === "error" ? (
-            isDesktop ? null : (
-              <div className="ws-empty ws-empty--orientation" role="alert">
-                <p className="ws-empty-title">Documents could not be loaded.</p>
-                <p className="ws-empty-text">{loadError ?? "Something went wrong."}</p>
-                <button
-                  type="button"
-                  className="ws-button-secondary"
-                  onClick={() => void loadCatalog()}
-                >
-                  Try again
-                </button>
-              </div>
-            )
-          ) : ready.length === 0 ? (
-            isDesktop ? null : (
-              <div className="ws-empty ws-empty--orientation">
-                <p className="ws-empty-title">No briefs yet.</p>
-              </div>
-            )
-          ) : visibleBriefs.length === 0 ? (
-            isDesktop ? null : (
-              <p className="ws-empty-text">No documents match your search.</p>
-            )
-          ) : (
-            <BriefGrid
-              documents={visibleBriefs}
-              onStarterQuestion={(documentId, question) =>
-                dispatch({ type: "starter-question-selected", documentId, question })
-              }
-            />
-          )}
-        </div>
+        <WorkspaceStage
+          turns={chat.turns}
+          loadingConversation={chat.loadingConversation}
+          threadError={chat.threadError}
+          storedScopeFor={chat.storedScopeFor}
+          composerSelectionIds={state.selectedDocumentIds}
+          catalogState={catalogState}
+          isDesktop={isDesktop}
+          loadError={loadError}
+          readyDocuments={ready}
+          visibleBriefs={visibleBriefs}
+          uploadItems={uploadItems}
+          actionError={actionError}
+          onResolveChoice={handleResolveChoice}
+          onRetryLoad={() => void loadCatalog()}
+          onStarterQuestion={(documentId, question) =>
+            dispatch({ type: "starter-question-selected", documentId, question })
+          }
+          onCitationClick={(clientTurnKey, citation, invoker) =>
+            openInspectorFor(clientTurnKey, citation, invoker)
+          }
+          onInspectBoth={(clientTurnKey, left, right, invoker) =>
+            openInspectorFor(clientTurnKey, left, invoker, {
+              clientTurnKey,
+              citation: right,
+            })
+          }
+          onRetry={handleRetry}
+          onCheckAgain={(clientTurnKey) => void chat.checkAgain(clientTurnKey)}
+        />
 
         <ChatComposer
           draftId={draftId}

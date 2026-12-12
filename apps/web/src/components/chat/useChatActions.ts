@@ -26,6 +26,7 @@ type UseChatActionsDeps = {
   clearDeleteTarget: () => void;
   closeSurfaces: () => void;
   clearDraft: () => void;
+  restoreDraft: (draft: string) => void;
   setInspector: (selection: InspectorSelection | null) => void;
   resetConversationUrl: () => void;
   inspector: InspectorSelection | null;
@@ -54,6 +55,7 @@ export function useChatActions(deps: UseChatActionsDeps) {
     clearDeleteTarget,
     closeSurfaces,
     clearDraft,
+    restoreDraft,
     setInspector,
     resetConversationUrl,
     inspector,
@@ -65,12 +67,14 @@ export function useChatActions(deps: UseChatActionsDeps) {
     if (!canSend || sendBusy) {
       return;
     }
+    const submittedDraft = draft;
+    clearDraft();
     const outcome = await chat.sendMessage({
-      question: draft,
+      question: submittedDraft,
       scopeDocumentIds: explicitScopeIds,
     });
-    if (outcome === "accepted") {
-      clearDraft();
+    if (outcome === "rejected") {
+      restoreDraft(submittedDraft);
     }
   }
 

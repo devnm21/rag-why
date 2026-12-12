@@ -1,4 +1,4 @@
-import type { ConversationDetail } from "@rag/shared";
+import type { ConversationDetail, ConversationSummary } from "@rag/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   createConversation,
@@ -8,6 +8,7 @@ import {
   postRetry,
   ConversationApiError,
 } from "../api/conversations";
+import { createTitledConversation } from "./conversationTitle";
 import { decideReconcile } from "./reconcile";
 import { runAcceptedTurnStream } from "./sendTurn";
 import {
@@ -29,12 +30,14 @@ import {
 
 export { isConversationId };
 
-export type SendOutcome = "accepted" | "failed";
+export type SendOutcome = "accepted" | "rejected" | "aborted";
 export type RetryOutcome = "accepted" | "failed" | "needs-selection";
 
 type UseConversationChatOptions = {
   onUnauthorized?: () => void;
   onConversationIdChange?: (conversationId: string | null) => void;
+  onConversationCreated?: (summary: ConversationSummary) => void;
+  onConversationsChanged?: () => void;
 };
 
 function errorMessage(error: unknown): string {
@@ -111,7 +114,16 @@ export function useConversationChat(options?: UseConversationChatOptions) {
       if (!isConversationId(id)) {
         return false;
       }
+      bumpEpoch();
       const epoch = epochRef.current;
+      if (conversationIdRef.current !== id) {
+        conversationIdRef.current = null;
+        turnsRef.current = [];
+        setConversationId(null);
+        setTurns([]);
+      }
+      setBusyTurnKey(null);
+      setSendError(null);
       setLoadingConversation(true);
       setThreadError(null);
       try {
@@ -132,7 +144,7 @@ export function useConversationChat(options?: UseConversationChatOptions) {
         if (isCurrent(epoch)) setLoadingConversation(false);
       }
     },
-    [applyDetail, handleUnauthorized, isCurrent],
+    [applyDetail, bumpEpoch, handleUnauthorized, isCurrent],
   );
 
   const refetchDetail = useCallback(async (): Promise<ConversationDetail | null> => {
@@ -251,6 +263,7 @@ export function useConversationChat(options?: UseConversationChatOptions) {
           });
         }
         void acceptedTurn;
+        callbacksRef.current?.onConversationsChanged?.();
         return "accepted";
       }
       if (decision.kind === "interrupted") {
@@ -275,11 +288,11 @@ export function useConversationChat(options?: UseConversationChatOptions) {
     }): Promise<SendOutcome> => {
       const question = input.question.trim();
       if (question === "" || input.scopeDocumentIds.length === 0) {
-        return "failed";
+        return "aborted";
       }
       const epoch = epochRef.current;
       if (!claimEpochRequest(requestOwnershipRef.current, epoch)) {
-        return "failed";
+        return "aborted";
       }
       let createdConversation = false;
       try {
@@ -287,16 +300,18 @@ export function useConversationChat(options?: UseConversationChatOptions) {
         const clientTurnKey = crypto.randomUUID();
         const scope = [...input.scopeDocumentIds];
         if (conversationIdRef.current === null) {
-          const created = await createConversation();
-          if (!isCurrent(epoch)) return "failed";
+          const created = await createTitledConversation(question, createConversation);
+          if (!isCurrent(epoch)) return "aborted";
           conversationIdRef.current = created.conversation.id;
           setConversationId(created.conversation.id);
           createdConversation = true;
+          callbacksRef.current?.onConversationCreated?.(created.conversation);
+          callbacksRef.current?.onConversationsChanged?.();
           callbacksRef.current?.onConversationIdChange?.(created.conversation.id);
         }
         const conversationIdNow = conversationIdRef.current;
         if (conversationIdNow === null) {
-          return "failed";
+          return "aborted";
         }
         const optimistic: ChatTurnView = {
           clientTurnKey,
@@ -316,36 +331,38 @@ export function useConversationChat(options?: UseConversationChatOptions) {
             scopeDocumentIds: scope,
           });
         } catch (error) {
-          if (!isCurrent(epoch)) return "failed";
+          if (!isCurrent(epoch)) return "aborted";
           // Pre-stream failure (e.g. route absent): remove the optimistic
           // turn, keep the composer draft and scope exactly as they were.
           turnsRef.current = turnsRef.current.filter(
             (turn) => turn.clientTurnKey !== clientTurnKey,
           );
           setTurns(turnsRef.current);
-          if (!handleUnauthorized(error)) {
-            setSendError(
-              `The question could not be sent. ${errorMessage(error)} Your draft and document selection are unchanged.`,
-            );
+          if (handleUnauthorized(error)) {
+            return "aborted";
           }
-          return "failed";
+          setSendError(
+            `The question could not be sent. ${errorMessage(error)} Your draft and document selection are unchanged.`,
+          );
+          return "rejected";
         }
-        if (!isCurrent(epoch)) return "failed";
+        if (!isCurrent(epoch)) return "aborted";
         scopeByTurnKeyRef.current.set(clientTurnKey, scope);
-        const outcome = await runStreamForTurn(clientTurnKey, response, epoch);
-        return outcome === "accepted" ? "accepted" : "failed";
+        await runStreamForTurn(clientTurnKey, response, epoch);
+        return "accepted";
       } catch (error) {
-        if (!isCurrent(epoch)) return "failed";
-        if (!handleUnauthorized(error)) {
-          if (!createdConversation) {
-            setSendError(
-              `The question could not be sent. ${errorMessage(error)} Your draft and document selection are unchanged.`,
-            );
-          } else {
-            setSendError(errorMessage(error));
-          }
+        if (!isCurrent(epoch)) return "aborted";
+        if (handleUnauthorized(error)) {
+          return "aborted";
         }
-        return "failed";
+        if (!createdConversation) {
+          setSendError(
+            `The question could not be sent. ${errorMessage(error)} Your draft and document selection are unchanged.`,
+          );
+        } else {
+          setSendError(errorMessage(error));
+        }
+        return "rejected";
       } finally {
         releaseEpochRequest(requestOwnershipRef.current, epoch);
       }

@@ -1,13 +1,14 @@
-import { assertNever } from "@rag/shared";
+"use client";
+
+import { assertNever, type ConversationSummary } from "@rag/shared";
 import { FileText, Plus, Search } from "lucide-react";
-import type { RefObject } from "react";
+import React, { useRef, useState, type DragEvent, type RefObject } from "react";
 import { ThemeToggle } from "../ui/ThemeToggle";
 import { AccountMenu } from "./AccountMenu";
 import type { Theme } from "../../lib/theme";
-import {
-  isAskable,
-  type WorkspaceDocument,
-} from "./workspace-model";
+import { RecentChats } from "./RecentChats";
+import { applyVaultDrag, dragCarriesFiles, dropzoneClassName } from "./vault-drop";
+import type { WorkspaceDocument } from "./workspace-model";
 
 export type CatalogState = "loading" | "ready" | "error";
 
@@ -15,7 +16,6 @@ type VaultPanelProps = {
   documents: readonly WorkspaceDocument[];
   filteredDocuments: readonly WorkspaceDocument[];
   searchQuery: string;
-  inspectedDocumentId: string | null;
   email: string | null;
   initialTheme: Theme;
   searchId: string;
@@ -24,11 +24,16 @@ type VaultPanelProps = {
   loadErrorMessage: string | null;
   onRetryLoad: () => void;
   onSearchChange: (query: string) => void;
-  onInspectDocument: (documentId: string) => void;
   onInspectBrief: (documentId: string, invoker: HTMLElement) => void;
   onChooseFiles: () => void;
   onRetryDocument: (document: WorkspaceDocument) => void;
   onDeleteRequest: (document: WorkspaceDocument, invoker: HTMLElement) => void;
+  conversations: readonly ConversationSummary[];
+  conversationsReady: boolean;
+  activeConversationId: string | null;
+  onOpenConversation: (conversationId: string) => void;
+  onDeleteConversation: (conversationId: string) => void;
+  onFilesDropped: (files: FileList) => void;
 };
 
 function lifecycleLabel(document: WorkspaceDocument): string {
@@ -48,7 +53,6 @@ export function VaultPanel({
   documents,
   filteredDocuments,
   searchQuery,
-  inspectedDocumentId,
   email,
   initialTheme,
   searchId,
@@ -57,19 +61,57 @@ export function VaultPanel({
   loadErrorMessage,
   onRetryLoad,
   onSearchChange,
-  onInspectDocument,
   onInspectBrief,
   onChooseFiles,
   onRetryDocument,
   onDeleteRequest,
+  conversations,
+  conversationsReady,
+  activeConversationId,
+  onOpenConversation,
+  onDeleteConversation,
+  onFilesDropped,
 }: VaultPanelProps) {
+  const [dropActive, setDropActive] = useState(false);
+  const dropPhaseRef = useRef<"idle" | "active">("idle");
+
+  function onVaultDrag(event: DragEvent<HTMLDivElement>, kind: "enter" | "over" | "leave" | "drop") {
+    const files = event.dataTransfer?.files;
+    const result = applyVaultDrag({
+      kind,
+      phase: dropPhaseRef.current,
+      carriesFiles: dragCarriesFiles(event.dataTransfer?.types),
+      leavingIntoChild:
+        kind === "leave" &&
+        event.relatedTarget instanceof Node &&
+        event.currentTarget.contains(event.relatedTarget),
+      fileCount: files?.length ?? 0,
+    });
+    if (result.preventDefault) {
+      event.preventDefault();
+    }
+    if (result.phase !== dropPhaseRef.current) {
+      dropPhaseRef.current = result.phase;
+      setDropActive(result.phase === "active");
+    }
+    if (result.dropped && files) {
+      onFilesDropped(files);
+    }
+  }
+
   return (
     <div className="ws-vault-inner">
       <div className="ws-vault-scroll">
         <p className="ws-wordmark">ViralLens</p>
         <p className="ws-wordmark-sub">Document Chat</p>
 
-        <div className="ws-field">
+        <div
+          className={dropzoneClassName(dropActive ? "active" : "idle")}
+          onDragEnter={(event) => onVaultDrag(event, "enter")}
+          onDragOver={(event) => onVaultDrag(event, "over")}
+          onDragLeave={(event) => onVaultDrag(event, "leave")}
+          onDrop={(event) => onVaultDrag(event, "drop")}
+        >
           <button
             type="button"
             className="ws-button-primary ws-upload-button"
@@ -78,6 +120,7 @@ export function VaultPanel({
             <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             Upload documents
           </button>
+          <p className="ws-drop-hint">Drop files here or upload</p>
           <p className="ws-upload-limits tabular-nums">
             PDF, MD, TXT, CSV · 25 MB max
           </p>
@@ -127,76 +170,66 @@ export function VaultPanel({
           <p className="ws-empty-text">No documents match your search.</p>
         ) : (
           <ul className="ws-doc-list">
-            {filteredDocuments.map((document) => {
-              const inspected = document.id === inspectedDocumentId;
-              const askable = isAskable(document);
-              return (
-                <li key={document.id} className={`ws-doc-row${inspected ? " ws-doc-row--inspected" : ""}`}>
-                  {askable ? (
+            {filteredDocuments.map((document) => (
+              <li key={document.id} className="ws-doc-row">
+                <div className="ws-doc-main">
+                  <span className="ws-doc-name">{document.name}</span>
+                  <span className="ws-row-badges">
+                    <span className={`ws-status-badge ws-status-badge--${document.lifecycle}`}>
+                      {lifecycleLabel(document)}
+                    </span>
+                    {document.updateState !== "none" ? (
+                      <span className={`ws-status-badge ws-status-badge--${document.updateState}`}>
+                        {document.updateState === "preparing" ? "Updating" : "Update failed"}
+                      </span>
+                    ) : null}
+                    {document.versionLabel ? (
+                      <span className="ws-version-badge tabular-nums">{document.versionLabel}</span>
+                    ) : null}
+                  </span>
+                </div>
+                {document.failureMessage ? (
+                  <p className="ws-doc-failure">{document.failureMessage}</p>
+                ) : null}
+                <div className="ws-row-actions">
+                  {document.brief !== null ? (
                     <button
                       type="button"
-                      className="ws-doc-main"
-                      aria-current={inspected ? "true" : undefined}
-                      onClick={() => onInspectDocument(document.id)}
+                      className="ws-button-secondary ws-inspect-brief"
+                      onClick={(event) => onInspectBrief(document.id, event.currentTarget)}
                     >
-                      <span className="ws-doc-name">{document.name}</span>
-                      <span className="ws-row-badges">
-                        <span className={`ws-status-badge ws-status-badge--${document.lifecycle}`}>
-                          {lifecycleLabel(document)}
-                        </span>
-                        {document.updateState !== "none" ? (
-                          <span className={`ws-status-badge ws-status-badge--${document.updateState}`}>
-                            {document.updateState === "preparing" ? "Updating" : "Update failed"}
-                          </span>
-                        ) : null}
-                        {document.versionLabel ? (
-                          <span className="ws-version-badge tabular-nums">{document.versionLabel}</span>
-                        ) : null}
-                      </span>
+                      Inspect brief
                     </button>
-                  ) : (
-                    <div className="ws-doc-main ws-doc-main--static">
-                      <span className="ws-doc-name">{document.name}</span>
-                      <span className={`ws-status-badge ws-status-badge--${document.lifecycle}`}>
-                        {lifecycleLabel(document)}
-                      </span>
-                    </div>
-                  )}
-                  {document.failureMessage ? (
-                    <p className="ws-doc-failure">{document.failureMessage}</p>
                   ) : null}
-                  <div className="ws-row-actions">
-                    {document.brief !== null ? (
-                      <button
-                        type="button"
-                        className="ws-button-secondary ws-inspect-brief"
-                        onClick={(event) => onInspectBrief(document.id, event.currentTarget)}
-                      >
-                        Inspect brief
-                      </button>
-                    ) : null}
-                    {document.retryable ? (
-                      <button
-                        type="button"
-                        className="ws-button-secondary"
-                        onClick={() => onRetryDocument(document)}
-                      >
-                        Retry
-                      </button>
-                    ) : null}
+                  {document.retryable ? (
                     <button
                       type="button"
                       className="ws-button-secondary"
-                      onClick={(event) => onDeleteRequest(document, event.currentTarget)}
+                      onClick={() => onRetryDocument(document)}
                     >
-                      Delete
+                      Retry
                     </button>
-                  </div>
-                </li>
-              );
-            })}
+                  ) : null}
+                  <button
+                    type="button"
+                    className="ws-button-secondary"
+                    onClick={(event) => onDeleteRequest(document, event.currentTarget)}
+                  >
+                    Delete
+                  </button>
+                </div>
+              </li>
+            ))}
           </ul>
         )}
+
+        <RecentChats
+          conversations={conversations}
+          ready={conversationsReady}
+          activeConversationId={activeConversationId}
+          onOpenConversation={onOpenConversation}
+          onDeleteConversation={onDeleteConversation}
+        />
       </div>
 
       <footer className="ws-vault-footer">

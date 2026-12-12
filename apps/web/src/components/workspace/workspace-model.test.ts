@@ -83,18 +83,6 @@ describe("workspace reducer", () => {
     expect(filterDocumentsBySearch(documents, "")).toEqual(documents);
   });
 
-  it("row inspect sets only the inspected id, not selection, draft or surface", () => {
-    const state = reduced(
-      initialWorkspaceState,
-      { type: "draft-changed", draft: "keep me" },
-      { type: "inspect-document", documentId: BETA_ID },
-    );
-    expect(state.inspectedDocumentId).toBe(BETA_ID);
-    expect(state.selectedDocumentIds).toEqual([]);
-    expect(state.draft).toBe("keep me");
-    expect(state.openSurface).toBe("none");
-  });
-
   it("inspect brief opens the brief surface without changing scope or draft", () => {
     const state = reduced(
       initialWorkspaceState,
@@ -122,6 +110,22 @@ describe("workspace reducer", () => {
     expect(state.draft).toBe("What is covered?");
     expect(state.selectedDocumentIds).toEqual([BETA_ID]);
     expect(state.openSurface).toBe("none");
+  });
+
+  it("restores a cleared draft on send rejection without overwriting newer typing", () => {
+    const restored = reduced(
+      initialWorkspaceState,
+      { type: "draft-changed", draft: "" },
+      { type: "draft-restored", draft: "Original question?" },
+    );
+    expect(restored.draft).toBe("Original question?");
+
+    const preserved = reduced(
+      initialWorkspaceState,
+      { type: "draft-changed", draft: "New typing" },
+      { type: "draft-restored", draft: "Original question?" },
+    );
+    expect(preserved.draft).toBe("New typing");
   });
 
   it("new chat clears draft and selection and keeps the query and scroll", () => {
