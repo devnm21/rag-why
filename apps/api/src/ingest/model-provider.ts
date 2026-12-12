@@ -58,11 +58,11 @@ function createAzureProvider(env: AppEnv): IngestModelProvider {
     async extractPageImage(input) {
       const inherited =
         input.inheritedHeaderCells && input.inheritedHeaderCells.length > 0
-          ? `Inherited header cells (if body-only rows): ${input.inheritedHeaderCells.join(" | ")}`
+          ? `If no header is visible on this page, return only body rows in this column order: ${input.inheritedHeaderCells.join(" | ")}`
           : "No inherited header.";
       const userText = [
         `Return GitHub-flavored markdown for page ${input.pageNumber} (${input.reason}).`,
-        "Respond with a markdown table only (header, separator, body rows).",
+        "Return only Markdown table rows. Include a header and separator for a header visible on this page. Omit code fences and commentary.",
         inherited,
       ].join("\n");
       const b64 = Buffer.from(input.png).toString("base64");
@@ -130,11 +130,11 @@ function createOpenAiProvider(env: AppEnv): IngestModelProvider {
     async extractPageImage(input) {
       const inherited =
         input.inheritedHeaderCells && input.inheritedHeaderCells.length > 0
-          ? `Inherited header cells: ${input.inheritedHeaderCells.join(" | ")}`
+          ? `If no header is visible on this page, return only body rows in this column order: ${input.inheritedHeaderCells.join(" | ")}`
           : "No inherited header.";
       const userText = [
         `Return GitHub-flavored markdown for page ${input.pageNumber} (${input.reason}).`,
-        "Respond with a markdown table only.",
+        "Return only Markdown table rows. Include a header and separator for a header visible on this page. Omit code fences and commentary.",
         inherited,
       ].join("\n");
       const b64 = Buffer.from(input.png).toString("base64");

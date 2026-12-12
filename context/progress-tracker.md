@@ -92,6 +92,7 @@ Update this file after every meaningful implementation change.
 
 ## Caught AI Mistakes
 
+- **Hosted Vision table**: Azure's Vision model returned a complete Markdown table inside a code fence. The table parser read the fence as a table row and rejected the upload. It now removes a single enclosing Markdown fence before applying the same header and row validation. The prompt asks the model to copy visible headers and return body rows alone on a continuation page.
 - **Hosted grounded prose**: GPT-4o put the citation before a period and the evidence matcher kept a space where the citation had been. It rejected the otherwise exact quote. The verifier now handles that typography and the prompt asks for literal source spans. The parser also advances when prose contains a literal pipe without a table delimiter.
 - **Linux amd64 canvas build**: The Dockerfile passed the first canvas binary found to `ldd`. On amd64 it found the optional musl build in a glibc image, which failed the check. The image build now creates a PNG with the binding that Node actually loads.
 - **Consumption ingress**: The earlier ACA template set a 30-minute idle timeout through the premium ingress configuration. The deployment now uses default ingress on Consumption.

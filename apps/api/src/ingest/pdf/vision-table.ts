@@ -40,10 +40,10 @@ export function parseVisionMarkdownTable(
   inheritedHeaderCells: readonly string[] | null,
   pageNumber: number,
 ): ParsedTable {
-  const lines = markdown
-    .split("\n")
-    .map((l) => l.trimEnd())
-    .filter((l, idx, arr) => !(l.length === 0 && idx === arr.length - 1));
+  const trimmed = markdown.trim();
+  const fenced = /^(`{3,}|~{3,})[ \t]*(?:markdown|md)?[ \t]*\r?\n([\s\S]*?)\r?\n\1$/i.exec(trimmed);
+  const table = (fenced?.[2] ?? trimmed).trim();
+  const lines = table ? table.split(/\r?\n/).map((line) => line.trimEnd()) : [];
 
   if (lines.length === 0) {
     throw new ExtractionFailedError(

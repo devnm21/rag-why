@@ -117,6 +117,18 @@ describe("extractAndChunk PDF", () => {
     expect(vi.mocked(vision).mock.calls[0]?.[0].reason).toBe("table_structure");
   });
 
+  it("validates a vision table inside a single Markdown fence", async () => {
+    const bytes = buildMinimalPdf([
+      nativeTablePage([["Tier", "Fee (USD)"], ["Coral", "31"], ["Garnet", "17"], ["Indigo", "25"]]),
+    ]);
+    const vision = visionReturning("```markdown\n| Tier | Fee (USD) |\n| --- | --- |\n| Coral | 31 |\n```");
+    const result = await extractAndChunk({ filename: "fees.pdf", bytes, format: "pdf", vision });
+
+    expect(result.chunks[0]?.sourceExcerpt).toContain("| Coral | 31 |");
+    expect(result.chunks[0]?.sourceExcerpt).not.toContain("```");
+    expect(result.chunks[0]?.extractionSource).toBe("vision_extracted");
+  });
+
   it("adjacent pages: inherited header appears once in page 2 retrievalText but not excerpt", async () => {
     const page1 = `| H1 | H2 |\n| --- | --- |\n| a | b |`;
     const page2 = `| a2 | b2 |`;
