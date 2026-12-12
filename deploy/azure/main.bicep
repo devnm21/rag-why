@@ -255,9 +255,6 @@ resource managedEnvironment 'Microsoft.App/managedEnvironments@2026-07-01' = if 
     }
     publicNetworkAccess: 'Enabled'
     zoneRedundant: false
-    appLogsConfiguration: {
-      destination: 'none'
-    }
     workloadProfiles: [
       {
         name: 'Consumption'

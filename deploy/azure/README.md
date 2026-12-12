@@ -12,7 +12,7 @@ On the **create** path (`existingManagedEnvironmentId` and `existingPostgresReso
 - Private DNS zone `<namePrefix>.private.postgres.database.azure.com` linked to the VNet
 - PostgreSQL Flexible Server **16**, Burstable **Standard_B1ms**, **32 GB** storage (auto-grow off), **7-day** backup, HA disabled, private access, `azure.extensions=vector`, `require_secure_transport=ON`, database `rag_why`
 - User-assigned managed identity plus **AcrPull** (existing registry) and **Storage Queue Data Contributor** (existing storage account, scaler only)
-- External **Workload profiles** Container Apps environment (Consumption only) with default ingress and logs destination **none**
+- External **Workload profiles** Container Apps environment (Consumption only) with default ingress and no external log destination
 - Manual **migration job** (same digest-pinned API image as runtime; does not auto-run on deploy)
 - When `includeApps=true`: API (internal ingress), web (external HTTPS), ingest and blob-delete workers (no ingress, KEDA **azure-queue** with managed identity)
 

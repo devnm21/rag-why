@@ -99,8 +99,8 @@ for (const env of environments) {
   if (props.publicNetworkAccess !== 'Enabled') {
     fail('managed environment publicNetworkAccess must be Enabled');
   }
-  if (props.appLogsConfiguration?.destination !== 'none') {
-    fail('managed environment logs destination must be none');
+  if (props.appLogsConfiguration !== undefined) {
+    fail('managed environment must omit an external log destination');
   }
   if (props.ingressConfiguration !== undefined) {
     fail('managed environment must use default ingress');
