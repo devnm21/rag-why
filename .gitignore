@@ -21,3 +21,5 @@ deploy/azure/parameters.local.json
 deploy/azure/*.local.json
 deploy/azure/main.json
 deploy/azure/.deploy-secrets.json
+design/
+

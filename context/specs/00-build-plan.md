@@ -106,3 +106,12 @@ Unit specs (`context/specs/NN-*.md`) are generated **just-in-time** immediately 
   - Submission `README.md` (how to run locally & live URL, architecture, explicit scope cuts & trade-offs, product risks, Six-File AI setup, and documented real caught AI mistakes) + demo video walkthrough notes.
 - **Depends on**: Unit 07.
 - **Done when**: Clean-clone `docker compose up --build` works in one command, live Azure URL passes all 6 user-quote acceptance scenarios, and repo commit history is clean and secret-free.
+
+---
+
+## Unit 09: Eval v2 — Live, Span-Labeled RAG Evaluation (E1–E2 complete)
+- **Spec**: `context/specs/09-eval-v2.md`
+- **Boundary**: `apps/api/{eval,src/eval}`
+- **Builds**: 5-document public/synthetic corpus, 50 human-reviewed questions (10 categories × 5) with span-based gold labels, live harness running the real ingest and retrieval path, retrieval/citation/answer metrics, config matrix with bootstrap comparison, promptfoo as runner and viewer (fit to be verified), calibrated LLM judge, regression gate.
+- **Depends on**: Unit 08. Tier 1 `pnpm eval` is unchanged.
+- **Done when**: Slices E1–E5 in the spec each pass their stated checks.
