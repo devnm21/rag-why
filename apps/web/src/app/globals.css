@@ -140,7 +140,7 @@ body {
 .ws-account-menu { position: relative; flex: 0 0 auto; }
 .ws-account-button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 40px; min-width: 40px; padding: 6px 8px; border: 1px solid var(--border-input); border-radius: 0.5rem; background-color: var(--bg-surface); color: var(--text-primary); font: inherit; cursor: pointer; }
 .ws-account-avatar { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 999px; background-color: var(--accent-primary); color: #FFFFFF; font-size: 0.75rem; font-weight: 700; }
-.ws-account-dropdown { position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 60; width: min(280px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--border-strong); border-radius: 0.75rem; background-color: var(--bg-surface); color: var(--text-primary); box-shadow: 0 12px 32px rgb(22 22 21 / 0.18); }
+.ws-account-dropdown { position: absolute; inset-inline-end: 0; bottom: calc(100% + 8px); z-index: 60; width: min(246px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--border-strong); border-radius: 0.75rem; background-color: var(--bg-surface); color: var(--text-primary); box-shadow: 0 12px 32px rgb(22 22 21 / 0.18); }
 .ws-account-email { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px 10px; border-bottom: 1px solid var(--border-default); margin-bottom: 4px; min-width: 0; }
 .ws-account-email-label { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
 .ws-account-email-address { font-size: 0.875rem; color: var(--text-secondary); overflow-wrap: anywhere; }
@@ -173,9 +173,9 @@ body {
 .ws-scope-prefix { font-weight: 700; color: var(--text-primary); }
 .ws-composer-box { position: relative; display: flex; align-items: flex-end; min-width: 0; border: 1px solid var(--border-input); border-radius: 0.75rem; background-color: var(--bg-surface); }
 .ws-composer-box:focus-within { outline: 2px solid var(--accent-text); outline-offset: 2px; border-color: var(--border-strong); }
-.ws-composer-input { flex: 1 1 auto; min-width: 0; min-height: 48px; padding: 12px 56px 12px 14px; border: 0; border-radius: inherit; background-color: transparent; line-height: 1.5; resize: none; overflow-y: hidden; }
+.ws-composer-input { flex: 1 1 auto; min-width: 0; min-height: 48px; padding: 12px 4px 12px 14px; border: 0; border-radius: inherit; background-color: transparent; line-height: 1.5; resize: none; overflow-y: hidden; }
 .ws-composer-input:focus { outline: none; }
-.ws-composer-box .ws-send-button { position: absolute; right: 6px; bottom: 6px; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; min-width: 40px; min-height: 40px; padding: 0; border-radius: 999px; }
+.ws-composer-box .ws-send-button { flex: 0 0 40px; margin: 6px; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; min-width: 40px; min-height: 40px; padding: 0; border-radius: 999px; }
 .ws-send-button:disabled { opacity: 0.55; cursor: not-allowed; }
 .ws-composer-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-width: 0; }
 .ws-ask-desc { font-size: 0.875rem; color: var(--text-muted); }

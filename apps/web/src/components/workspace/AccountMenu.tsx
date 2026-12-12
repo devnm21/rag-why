@@ -65,9 +65,18 @@ export function AccountMenu({ email }: AccountMenuProps) {
         closeMenu(false);
       }
     }
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape" && event.target instanceof Node && rootRef.current?.contains(event.target)) {
+        event.preventDefault();
+        event.stopPropagation();
+        closeMenu(true);
+      }
+    }
+    document.addEventListener("keydown", handleEscape, true);
     document.addEventListener("pointerdown", handlePointerDown);
     document.addEventListener("focusin", handleFocusIn);
     return () => {
+      document.removeEventListener("keydown", handleEscape, true);
       document.removeEventListener("pointerdown", handlePointerDown);
       document.removeEventListener("focusin", handleFocusIn);
     };
@@ -76,7 +85,7 @@ export function AccountMenu({ email }: AccountMenuProps) {
   // A failed sign-out re-enables its button; return focus to it so the
   // error stays in the keyboard path and visible inside the open menu.
   useEffect(() => {
-    if (open && signOutFailed) {
+    if (open) {
       menuRef.current
         ?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])')
         ?.focus({ preventScroll: true });
@@ -91,11 +100,6 @@ export function AccountMenu({ email }: AccountMenuProps) {
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
     if (!open) {
-      return;
-    }
-    if (event.key === "Escape") {
-      event.preventDefault();
-      closeMenu(true);
       return;
     }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {

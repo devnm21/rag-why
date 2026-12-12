@@ -48,7 +48,7 @@ export function ChatComposer({
       return;
     }
     textarea.style.height = "auto";
-    const maxHeight = composerMaxHeightPx(window.innerHeight);
+    const maxHeight = composerMaxHeightPx(window.visualViewport?.height ?? window.innerHeight);
     const contentHeight = textarea.scrollHeight;
     textarea.style.height = `${Math.min(contentHeight, maxHeight)}px`;
     textarea.style.overflowY = contentHeight > maxHeight ? "auto" : "hidden";
@@ -59,8 +59,23 @@ export function ChatComposer({
   }, [draft, resizeTextarea]);
 
   useEffect(() => {
+    let width = textareaRef.current?.clientWidth;
+    const textarea = textareaRef.current;
+    const observer = new ResizeObserver(() => {
+      const nextWidth = textarea?.clientWidth;
+      if (nextWidth !== width) {
+        width = nextWidth;
+        resizeTextarea();
+      }
+    });
+    if (textarea) observer.observe(textarea);
     window.addEventListener("resize", resizeTextarea);
-    return () => window.removeEventListener("resize", resizeTextarea);
+    window.visualViewport?.addEventListener("resize", resizeTextarea);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", resizeTextarea);
+      window.visualViewport?.removeEventListener("resize", resizeTextarea);
+    };
   }, [resizeTextarea]);
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>) {
@@ -140,6 +155,8 @@ export function ChatComposer({
           disabled={!canSend || sendBusy}
           aria-disabled={!canSend || sendBusy ? "true" : undefined}
           aria-label="Ask"
+          aria-keyshortcuts="Meta+Enter Control+Enter"
+          title="Ask (⌘/Ctrl + Enter)"
           aria-describedby={askDescriptionId}
           onClick={onSend}
         >

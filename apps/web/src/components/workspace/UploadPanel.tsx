@@ -25,6 +25,7 @@ export type UploadItem = {
 
 type UploadPanelProps = {
   items: readonly UploadItem[];
+  inConversation: boolean;
   onChooseFiles: () => void;
   onResolveChoice: (item: UploadItem, choice: PreflightChoice) => void;
 };
@@ -133,10 +134,16 @@ function ChoicePrompt({
   );
 }
 
-export function UploadPanel({ items, onChooseFiles, onResolveChoice }: UploadPanelProps) {
+export function UploadPanel({ items, inConversation, onChooseFiles, onResolveChoice }: UploadPanelProps) {
+  const visibleItems = inConversation
+    ? items.filter(({ stage }) => stage !== "ready" && stage !== "cancelled")
+    : items;
+  if (inConversation && visibleItems.length === 0) {
+    return null;
+  }
   return (
     <section className="ws-upload-panel" aria-label="Upload documents">
-      <div className="ws-upload-head">
+      {!inConversation ? <div className="ws-upload-head">
         <div>
           <h2 className="ws-upload-title">Add documents</h2>
           <p className="ws-upload-limits tabular-nums">
@@ -151,14 +158,11 @@ export function UploadPanel({ items, onChooseFiles, onResolveChoice }: UploadPan
         <button type="button" className="ws-button-primary" onClick={onChooseFiles}>
           Choose files
         </button>
-      </div>
-      <p className="ws-empty-text">
-        You can upload several files at once — each one gets its own outcome.
-      </p>
+      </div> : null}
 
-      {items.length > 0 ? (
+      {visibleItems.length > 0 ? (
         <ul className="ws-upload-list" aria-live="polite">
-          {items.map((item) => {
+          {visibleItems.map((item) => {
             const badge = stageBadge(item.stage);
             return (
               <li key={item.id} className="ws-upload-item">

@@ -349,6 +349,7 @@ export function WorkspaceShell({ email, initialTheme, initialConversationId }: W
           </h1>
           <UploadPanel
             items={uploadItems}
+            inConversation={chat.turns.length > 0 || chat.loadingConversation}
             onChooseFiles={chooseFiles}
             onResolveChoice={handleResolveChoice}
           />
