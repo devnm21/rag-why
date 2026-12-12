@@ -92,6 +92,7 @@ Update this file after every meaningful implementation change.
 
 ## Caught AI Mistakes
 
+- **Hosted grounded prose**: GPT-4o put the citation before a period and the evidence matcher kept a space where the citation had been. It rejected the otherwise exact quote. The verifier now handles that typography and the prompt asks for literal source spans. The parser also advances when prose contains a literal pipe without a table delimiter.
 - **Linux amd64 canvas build**: The Dockerfile passed the first canvas binary found to `ldd`. On amd64 it found the optional musl build in a glibc image, which failed the check. The image build now creates a PNG with the binding that Node actually loads.
 - **Consumption ingress**: The earlier ACA template set a 30-minute idle timeout through the premium ingress configuration. The deployment now uses default ingress on Consumption.
 - **Azure logs preflight**: Azure rejected the literal destination `none` for `Microsoft.App/managedEnvironments@2026-07-01`. Omitting the log destination expresses the intended configuration without a log workspace.

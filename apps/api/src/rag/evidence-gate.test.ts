@@ -50,6 +50,27 @@ describe("releaseAnswerDraft", () => {
     expect(out.status).toBe("answered");
   });
 
+  it("accepts a citation before the final period while rejecting an invented condition", () => {
+    const excerpt = "Refund requests must be submitted within 30 calendar days.";
+    const candidates = [cand(1, excerpt)];
+    const supported = releaseAnswerDraft(
+      "STATUS: ANSWERED\n\nRefund requests must be submitted within 30 calendar days [1].",
+      candidates,
+    );
+    expect(supported.status).toBe("answered");
+    expect(supported.citations[0]?.verbatimQuote).toBe(excerpt);
+    expect(releaseAnswerDraft(
+      "STATUS: ANSWERED\n\nRefund requests must be submitted within 30 calendar days of purchase [1].",
+      candidates,
+    ).status).toBe("abstained");
+  });
+
+  it("validates prose containing a literal pipe without waiting for another block", () => {
+    const line = "Allowed statuses are Open | Closed.";
+    const out = releaseAnswerDraft(`STATUS: ANSWERED\n\n${line} [1]`, [cand(1, line)]);
+    expect(out.status).toBe("answered");
+  });
+
   it("abstains on table unit mismatch or wrong number", () => {
     const excerpt = "| Fee | Rate |\n| --- | --- |\n| Service | 12 kg |";
     const candidates = [cand(1, excerpt)];

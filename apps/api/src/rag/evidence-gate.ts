@@ -140,13 +140,11 @@ function splitAnswerBodyIntoBlocks(body: string): string[] {
       blocks.push(chunk.join("\n"));
       continue;
     }
-    const chunk: string[] = [];
-    for (; i < lines.length && lines[i]?.trim() && !lines[i]?.includes("|"); i += 1) {
+    const chunk = [line];
+    for (i += 1; i < lines.length && lines[i]?.trim() && !lines[i]?.includes("|"); i += 1) {
       chunk.push(lines[i] ?? "");
     }
-    if (chunk.length) {
-      blocks.push(chunk.join("\n"));
-    }
+    blocks.push(chunk.join("\n"));
   }
   return blocks;
 }

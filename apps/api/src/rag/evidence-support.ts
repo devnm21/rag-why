@@ -55,7 +55,8 @@ export function proseClaimFails(
   marker: number,
   candidate: EvidenceCandidate,
 ): EvidenceFallbackReason | null {
-  const tokens = collapseWhitespace(block.split(`[${marker}]`).join("")).split(" ").filter(Boolean);
+  const claim = collapseWhitespace(block.replaceAll(`[${marker}]`, " ")).replace(/\s+([.!?])$/, "$1");
+  const tokens = claim.split(" ").filter(Boolean);
   let first = -1;
   let last = -1;
   for (let i = 0; i < tokens.length; i += 1) {
