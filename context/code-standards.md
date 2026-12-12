@@ -33,7 +33,7 @@
 
 ## Data, Repositories & Storage
 
-- All SQL queries live in `apps/api/src/repos/*.repo.ts` and require `userId: string` as the first parameter.
+- All SQL queries live in `apps/api/src/repos/*.ts` and require `userId: string` as the first parameter.
 - Relational metadata, chunks, embeddings, and `tsvector` columns live in PostgreSQL; binary documents live exclusively in `BlobStore` (`LocalDiskBlobStore` / `AzureBlobStore`).
 - Wrap multi-step state transitions (document creation + version insert, retry reset, document deletion + citation scrubbing + `blob_deletion_jobs` upsert) in `db.transaction(...)`; never hold row locks while streaming or uploading to storage.
 - Authorize file access before reading storage; parse `Range` into a closed byte interval and stream only those bytes.
@@ -43,14 +43,14 @@
 - `packages/shared/src/` — Zod schemas, TypeScript types, error codes, `assertNever`.
 - `apps/api/src/config/` — Zod-validated environment configuration (`env.ts`).
 - `apps/api/src/db/` — Drizzle schema, SQL migrations, DB client.
-- `apps/api/src/repos/` — Tenant-scoped repositories (`users`, `sessions`, `documents`, `chunks`, `conversations`, `outbox`).
+- `apps/api/src/repos/` — Tenant-scoped repositories (`documents`, `retrieval`, `conversations`, `ingest-worker`, `outbox`, `user-chat-hour-quota`, plus small helpers).
 - `apps/api/src/storage/` — `BlobStore` interface and local/Azure adapters.
 - `apps/api/src/ingest/` — PDF/text extractors, Markdown/table chunker, brief generator, lease worker.
-- `apps/api/src/rag/` — Query rewriter, hybrid retriever, Cohere/RRF reranker, grounded responder, citation hydrator.
+- `apps/api/src/rag/` — Query rewriter, hybrid retriever, `gpt-4.1-mini` listwise reranker with RRF fallback, evidence gate, grounded responder, citation hydrator.
 - `apps/api/src/routes/` — Express routers (`auth`, `documents`, `conversations`, `health`).
 - `apps/api/eval/` — `pnpm eval` retrieval/grounding benchmark suite and fixtures.
 - `apps/web/src/app/` — Next.js routes and layouts.
-- `apps/web/src/components/` — `ui/` primitives, `vault/` document/version UI, `chat/` thread/composer/citations, `inspector/` PDF & quote drawer.
+- `apps/web/src/components/` — `auth/` sign-in/up shell and forms, `workspace/` vault, uploads, briefs, and Recent chats, `chat/` thread/composer/citations, `inspector/` PDF (`PdfViewer`) & quote drawer, `ui/` shared primitives.
 
 ## Git Commit Messages
 

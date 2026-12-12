@@ -71,7 +71,7 @@ Hold this state in one owner. Do not poll `document.activeElement`.
 | --- | --- | --- |
 | `searchQuery` | `""` | Search field only. |
 | `openSurface` | `"none"` | `"vault"`, `"scope"`, or `"brief"`. One at a time. |
-| `inspectedDocumentId` | `null` | Vault row focus / brief inspection. Independent of scope. |
+| `inspectedDocumentId` | `null` | Document id shown in the `Inspect brief` dialog. Independent of scope. |
 | `draft` | `""` | Composer and starter questions. |
 | `selectedDocumentIds` | `[]` | Explicit scope checkboxes and starter questions only. |
 | `centerScrollTop` | `0` | Saved when an overlay opens, restored when it closes. |
@@ -81,8 +81,7 @@ Pure reducer in `apps/web/src/components/workspace/workspace-model.ts`, with `as
 Rules:
 
 - Search filters by case-insensitive substring on `name`. It never adds or removes `selectedDocumentIds`. Hidden selected documents stay selected.
-- A vault row click sets `inspectedDocumentId` only. It does not change scope.
-- `Inspect brief` sets `inspectedDocumentId`, opens `"brief"`, and does not change scope or draft.
+- Vault document rows are non-selectable management cards; `Inspect brief` sets `inspectedDocumentId`, opens `"brief"`, and does not change scope or draft.
 - A starter question sets `draft` to that question and `selectedDocumentIds` to `[that document id]` only (it replaces any previous selection). It closes overlays.
 - `New chat` clears `draft` and `selectedDocumentIds`. It leaves search, theme, and scroll alone.
 - Scope checkboxes list only documents whose `brief` is non-null. Toggling one id does not select siblings.

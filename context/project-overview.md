@@ -16,14 +16,14 @@
 ## Core User Flow
 
 1. User creates an account or signs in via `Better Auth` on the split editorial Auth screen (`01 · Auth` / `08A`, Light or Dark theme) and lands in a private Document Workspace (`02A`).
-2. User drags and drops `.pdf`, `.md`, `.txt`, or `.csv` files (`<= 25 MB` / `<= 150 pages` each; password-protected PDFs are rejected upfront).
+2. User drags and drops (or picks via the file picker) `.pdf`, `.md`, `.txt`, or `.csv` files into the Vault sidebar (`<= 25 MB` / `<= 150 pages` each; password-protected PDFs are rejected upfront). The same sidebar lists **Recent chats** so the user can revisit or delete saved conversations.
 3. If the normalized filename stem matches an existing document (e.g., `Refund_Policy_v2.pdf` matching `Refund_Policy_v1.pdf`), a modal prompts **"Replace as Version 2 (Recommended)"** vs. *"Keep as separate document"* before ingesting (`06`).
 4. Express streams the file to Azure Blob Storage (`Azurite` locally), creates the version record, and publishes an event to the `document-ingest` queue.
 5. While the serverless worker prepares the file, per-file status shows a clean `Preparing` / `Ready` / `Failed` state (`v1 Active · v2 Preparing` during replacements, with `Retry` on transient errors vs. *"Choose an unlocked copy"* on password-protected PDFs; `12 · Revised Handoff`).
 6. Once `Ready`, the Orientation view displays searchable **Document Brief** cards (summary, effective date, version badge, and clickable starter questions that prefill the explicit composer scope chip).
 7. User sets or edits the per-turn **Scope chip** beside the composer (`0` selected disables Send with a **Choose documents** trigger) and submits a question.
-8. Assistant streams Markdown prose and `tabular-nums` tables with inline `[1]` citation pills (saving each citation's original version and supporting **Retry question** if interrupted), or renders explicit **Abstained** / **Conflict Flagged** callouts (`12 · Revised Handoff`).
-9. User clicks `[1]` to open the **Source Inspector** drawer showing `filename + cited version + location` (PDF `p. N`, MD heading + lines, TXT lines, CSV rows), the excerpt card (labelling Vision-extracted tables as *Extracted text*), **Open source**, and the `pdfjs` page canvas with quote highlighting (plus graceful *"Preview unavailable"* fallback).
+8. The UI shows live turn progress (`Retrieving` → `Answering` → `Checking`) while the server verifies the draft; the committed answer then renders as Markdown prose and `tabular-nums` tables with inline `[1]` citation pills (saving each citation's original version and supporting **Retry question** if interrupted), or as explicit **Abstained** / **Conflict Flagged** callouts (`12 · Revised Handoff`). Unverified text never flashes on screen.
+9. User clicks `[1]` to open the **Source Inspector** drawer showing `filename + cited version + location` (PDF `p. N`, MD heading + lines, TXT lines, CSV rows), the excerpt card (labelling Vision-extracted tables as *Extracted text*), **Open source**, and the `pdfjs-dist` page canvas with quote highlighting (plus graceful *"Preview unavailable"* fallback).
 10. User can update a document with a replacement file or **Delete** it; a replacement's old file and citations stay intact, while hard delete immediately removes DB rows, embeddings, and stored citation excerpts for that document so deleted citations render strictly as `Source deleted` with excerpt unavailable, and purges the blob asynchronously.
 
 ## Features
@@ -40,12 +40,13 @@
 ### Table-Aware Event-Driven Ingestion & Orientation
 - Pure-TypeScript `HybridPdfExtractor`: `pdfjs-dist` coordinate prose assembly on text pages + `@napi-rs/canvas` Vision LLM (`gpt-4.1-mini`) Markdown extraction on table/grid/sparse pages (with `N-1` page table header continuity).
 - Structure-aware Markdown chunking repeating table header + separator rows across split tables, plus contextual chunk metadata headers.
-- Granular worker progress updates (`ingest_stage`, `processed_pages`) driving live pipeline UI (`10A`) + auto-generated `DocumentBrief`.
+- The worker records granular progress (`ingest_stage`, `processed_pages`) in Postgres for diagnostics and recovery; the UI intentionally shows only calm per-file `Preparing` / `Ready` / `Failed` badges, not a stage timeline. Each ready document gets an auto-generated `DocumentBrief`.
 
 ### Grounded RAG Chat, Reranking & Source Inspector
 - Multi-turn query condensation + hybrid recall (`pgvector` HNSW iterative scan + Postgres `tsvector` FTS) + `gpt-4.1-mini` listwise reranking (zero 3rd-party Marketplace keys).
-- Deterministic `[1]..[8]` chunk map + status header (`ANSWERED | ABSTAINED | CONFLICT`) + raw Markdown SSE streaming.
-- Custom `pdfjs` / `react-pdf` Source Inspector rendering target PDF pages with text-layer quote highlighting, page stepper, and Light + Dark theme support across Desktop, Tablet (`72px` rail), and Mobile viewports.
+- Deterministic `[1]..[8]` chunk map + status header (`ANSWERED | ABSTAINED | CONFLICT`).
+- Commit-after-verify SSE: the stream carries turn progress (`accepted`, `retrieving`, `answering`, `checking`, then `done` / `interrupted`). The server runs deterministic excerpt/table verification (`releaseAnswerDraft` + one extractive JSON retry), commits the verified answer and its `CitationSnapshot`s, and only then does the client load it, so unverified numbers or hallucinated citations never reach the screen.
+- Direct `pdfjs-dist` Source Inspector (`PdfViewer`, no `react-pdf` wrapper; pinned to `pdfjs-dist@4.10.38`) rendering the target PDF page on a canvas with text-item quote highlighting, page stepper, and Light + Dark theme support across Desktop, Tablet (`72px` rail), and Mobile viewports.
 
 ## Scope
 
@@ -54,7 +55,7 @@
 - PostgreSQL 16 + `pgvector` + FTS + `Better Auth` + Azure Blob & Storage Queues (`Azurite` locally).
 - Light + Dark theme (`00`, `08`), Desktop/Tablet/Mobile responsive layouts (`02`–`10`), replacement-update flow (`06`).
 - Automated integration tests and `pnpm eval` retrieval/grounding benchmark CLI.
-- One-command local startup (`docker compose up --build`) and 100% Azure Cloud deployment (Container Apps + KEDA `0->N` worker + Azure Postgres `pgvector`).
+- One-command local startup (`docker compose up --build`) and 100% Azure Cloud deployment: Container Apps (public web, private API, KEDA `0->N` queue workers) + private PostgreSQL 16 `pgvector` in Central US, paired with the existing Azure OpenAI and Storage resources in East US 2.
 
 ### Out of Scope
 - OAuth / Magic Links / Email verification / Password reset emails.

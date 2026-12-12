@@ -5,7 +5,7 @@
 | Layer | Technology | Role |
 | --- | --- | --- |
 | Monorepo | `pnpm` workspaces + TypeScript 5.x | Strict shared contracts across `@rag/shared`, `@rag/api`, and `@rag/web` |
-| Frontend | Next.js 15 (App Router) + React 19 + Tailwind v4 + `react-pdf` (`pdfjs-dist`) | Responsive 3-pane Light/Dark workspace, SSE chat, and quote-highlighted PDF page inspector |
+| Frontend | Next.js 15 (App Router) + React 19 + Tailwind v4 + `pdfjs-dist@4.10.38` (`PdfViewer.tsx`) | Responsive 3-pane Light/Dark workspace, SSE turn-progress chat, and a canvas + text-item geometry quote highlighter for the PDF page inspector |
 | Backend | Express 5 + TypeScript (`apps/api/src/server.ts`) | Auth handler, streaming uploads, REST/SSE endpoints, and RAG orchestration |
 | Auth | `Better Auth` (`better-auth` + Drizzle PG adapter + React client) | Self-hosted email/password auth, `httpOnly` sessions, CSRF & rate limiting |
 | Contracts | Zod (`packages/shared`) | Shared DTOs, status/trust enums, error envelopes, and `assertNever` |
@@ -26,10 +26,10 @@
 - `apps/api/src/storage/` — Owns Azure Blob (`uploadFile`, `openRange`, `deleteIfExists`) and Azure Queue (`publishIngest`, `publishBlobDelete`, consumer helpers) clients plus the orphan-guard/outbox purge recovery.
 - `apps/api/src/documents/` — Owns multipart upload streaming, filename-stem replacement detection, PDF preflight via range reads, `Range` planning, ingest dispatch recovery, and the blob-purge consumer.
 - `apps/api/src/ingest/` — Owns `HybridPdfExtractor`, header-repeating Markdown/table chunker, contextualizer, `DocumentBrief` generator, and queue worker pipeline.
-- `apps/api/src/rag/` — Owns query condenser, hybrid `pgvector` + FTS recall, `gpt-4.1-mini` listwise reranker (with RRF fallback), Workspace Manifest, deterministic `[1]..[8]` prompt builder, status-header SSE streamer, and server-side citation hydrator.
+- `apps/api/src/rag/` — Owns query condenser, hybrid `pgvector` + FTS recall, `gpt-4.1-mini` listwise reranker (with RRF fallback), Workspace Manifest, deterministic `[1]..[8]` prompt builder, status-header parser, evidence gate (`releaseAnswerDraft` / `releaseExtractiveAnswer`), commit-after-gate SSE turn pipeline, and server-side citation hydrator.
 - `apps/api/src/routes/` — Owns thin Express controllers (`health`, `documents`, `conversations`).
 - `apps/api/eval/` — Owns `pnpm eval` fixtures and retrieval/grounding scorer.
-- `apps/web/src/` — Owns Next.js App Router pages, `Better Auth` client, Light/Dark theme provider, Vault/Versioning UI, SSE Chat UI, and `pdfjs` Source Inspector.
+- `apps/web/src/` — Owns Next.js App Router pages, `Better Auth` client, Light/Dark theme provider, Vault UI (uploads + Recent chats), SSE Chat UI, and `pdfjs-dist` Source Inspector.
 
 ## Storage Model
 
@@ -66,7 +66,7 @@ The deployment package under `deploy/azure` uses a public HTTPS web app and a pr
 - **Web conversation API**: A same-origin Node route forwards SSE bodies as streams. The UI shows progress and fetches uncached conversation detail for the committed answer and its citations.
 - **Session Verification**: `requireAuth` resolves `auth.api.getSession({ headers: fromNodeHeaders(req.headers) })` and attaches `req.user`.
 - **Web session read**: Next.js does not host a second Better Auth server and does not add an `app/api/auth` route (that would shadow the `/api` rewrite). Browser calls use `createAuthClient()` from `better-auth/react` with no `baseURL`, so they stay on the page origin and hit the existing rewrite. Server components forward the incoming `Cookie` header to `GET ${API_INTERNAL_URL}/api/auth/get-session` with `cache: "no-store"`. HTTP 200 JSON `null` is anonymous. A 200 body with `user` and `session` objects is authenticated. Network failure, timeout, non-200, and a malformed body are an auth-service failure, not an anonymous session. The web layer must not log or render `session.token`.
-- **Cookie-auth Mutation Origin**: every document mutation (including multipart upload) requires an `Origin` header exactly equal to the configured public web origin; mismatches and missing origins return `403 FORBIDDEN_ORIGIN`.
+- **Cookie-auth Mutation Origin**: every document mutation (including multipart upload) requires an `Origin` header that exactly matches a trusted origin; mismatches and missing origins return `403 FORBIDDEN_ORIGIN`. `trustedOrigins(appEnv)` (`apps/api/src/http/trusted-origins.ts`) is the single source for this check, CORS, and Better Auth `trustedOrigins`: it returns `NEXT_PUBLIC_APP_URL` plus any comma-separated `EXTRA_TRUSTED_ORIGINS` aliases (e.g. a public tunnel URL).
 - **Ownership & Enumeration Prevention**: All queries filter `WHERE id = $id AND user_id = $userId`. Missing, unowned, and wrong-parent IDs always return `404 Not Found` (never `403`).
 
 ## Event-Driven Ingestion & Grounded Streaming RAG Model
@@ -80,7 +80,8 @@ The deployment package under `deploy/azure` uses a public HTTPS web app and a pr
    - Raw JSON payload `{ userId, documentId, versionId, generation }`. Blob path, filename, and mime come from the owned `document_versions` row, not the queue body.
    - **Claim fence**: `ingest_generation` + `ingest_claim_attempts` (worker claims, max 3) + `lease_expires_at` from Postgres `now()` (not `ingest_dispatch_attempts`). Atomic claim order matches delete: lock `documents FOR UPDATE`, then the version row, recheck generation/eligibility, increment claim, set lease. A live lease held by another receiver defers via `updateMessage` (short visibility) without a second claim.
    - While a claim is active, one in-flight renew updates queue visibility (30 seconds) and the DB lease (45 seconds from `now()`) about every 10 seconds. Ack and later updates use the latest pop receipt. A failed queue renew or a DB renew that updates 0 rows stops new provider work and does not finalize. Provider calls run outside DB locks; the completion transaction runs with no network.
-   - Updates `ingest_stage` (`queued | extracting | chunking | embedding | briefing | ready`) and `processed_pages` while `status = processing` so the UI can show pipeline progress before `ready`.
+   - Updates `ingest_stage` (`queued | extracting | chunking | embedding | briefing | ready`) and `processed_pages` while `status = processing` for diagnostics and recovery. The UI deliberately collapses these into per-file `Preparing` / `Ready` / `Failed` badges.
+   - **`HybridPdfExtractor` fallback**: a multi-column prose page can heuristically trigger `table_structure` vision. If Vision reports `NO_TABLE` (or returns non-table prose), extraction falls back to the native `pdfjs` reading-order text as `verbatim` units instead of failing the upload.
    - Persists `document_chunks.text` (retrieval/FTS/embed), `source_excerpt` (citation quote), `extraction_source`, `source_location`, and `embedding vector(1536)`. Empty extraction is failure, not `ready`.
    - Completion transaction locks `documents` then the version `FOR UPDATE`, rechecks the fence, replaces that version’s chunks only, writes brief columns and `status`/`ingest_stage` together. Sets `documents.active_version_id` when `version_number >=` current active (never rewinds); older completions become `superseded` with chunks retained. Prior active version is marked `superseded` when a newer active pointer moves. Document deleted mid-flight: completion rolls back without resurrecting the row.
    - Retryable failures before the third claim return the version to `queued` (lease cleared, same generation/attempt); terminal failures publish redacted poison diagnostics then ack. User retry assigns a new `ingest_generation` and resets `ingest_claim_attempts` / `lease_expires_at`.
@@ -89,7 +90,8 @@ The deployment package under `deploy/azure` uses a public HTTPS web app and a pr
 4. **Hybrid Retrieval, `gpt-4.1-mini` Reranking & Deterministic SSE Citations**:
    - Enforces the explicit document selection supplied with each chat request (`0` scoped docs pauses chat cleanly per `10B`). New requests resolve the selected documents to their current active versions. Saved answers retain the versions their citations point to.
    - Queries `active_document_chunks` with `SET LOCAL hnsw.iterative_scan = 'relaxed_order'` (dense top-25) + `websearch_to_tsquery` (lexical top-25) -> merges -> reranks top candidates with `gpt-4.1-mini` (RRF fallback) -> top-8 chunks numbered `[1]..[8]`.
-   - Model emits a single status header line (`STATUS: ANSWERED | ABSTAINED | CONFLICT`) followed by raw Markdown prose/tables citing `[1]..[8]`. Server parses the header, streams Markdown deltas smoothly over SSE, and hydrates final `CitationSnapshot[]` strictly from server-held chunk metadata `[1]..[8]`.
+   - Model emits a single status header line (`STATUS: ANSWERED | ABSTAINED | CONFLICT`) followed by raw Markdown prose/tables citing `[1]..[8]`. The server parses the header and buffers the draft; Markdown is never streamed token-by-token.
+   - **Commit-after-gate SSE protocol**: `accepted` -> `progress` stages (`retrieving` -> `answering` -> `checking`) -> deterministic verification (`releaseAnswerDraft`; on failure one extractive JSON retry via `releaseExtractiveAnswer` against the retrieved excerpts/tables) -> transactional commit (scoped `documents` locked `FOR SHARE`, then `finalizeAttempt`) of the verified answer and `CitationSnapshot[]` hydrated strictly from server-held chunk metadata `[1]..[8]` -> `done` (or `interrupted`). The client then performs an uncached conversation detail load to render the committed answer, so unverified numbers or hallucinated citations never reach the screen.
 
 ## Invariants
 

@@ -19,6 +19,8 @@ Web revision `rag-why-web--0000003` runs the workspace and auth polish through `
 
 Web revision `rag-why-web--0000004` adds the sign-in and sign-up citation example from `160b467`. The image digest is `sha256:02987b2f3df3e4fbc1dc840e0cd6b10e732d27a19f2a62c92c31853ff5c06da1`. The hosted example passed both themes and the 320px sign-up check at 200% text.
 
+Current live revisions run `rag-why-web--0000007` (`sha256:d740275ba21eb15e371762f3d17079dcc584e0afbe0a54a98d391c5cc68d3010`, adding single-line short Recent chats titles, immediate composer clear on send, drag-and-drop upload, and non-selectable vault cards) and `rag-why-api--0000008` / `rag-why-ingest--0000005` / `rag-why-blobdel--0000005` / `rag-why-migrate` (`sha256:e99568d5231be367586a901541c15b6c26ecc0269e01196513eaf0a94bae6887`, deriving short conversation titles from the first user question for untitled chats alongside extractive retry, list-per-line evidence gating, `EXTRA_TRUSTED_ORIGINS`, and `NO_TABLE` / `sparse_image` PDF Vision fallback).
+
 The rollout starts with the private database and environment, runs the migration job inside that network, and then brings up the apps. The live database reports PostgreSQL `16.16`, pgvector `0.8.7`, and six applied migrations. Only the web app has public ingress. See the [hosted verification](../../context/specs/08-deploy-and-submission.md#hosted-verification).
 
 ## What it provisions
