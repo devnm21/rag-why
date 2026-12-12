@@ -4,6 +4,19 @@ Container Apps and PostgreSQL run in Central US. The existing Azure OpenAI and s
 
 Local development remains **`docker compose up --build`** at the repo root.
 
+## Hosted deployment
+
+The live release uses resource group `rg-rag-why`, the `rag-why-central` Container Apps environment, and private Burstable PostgreSQL `ragwhydn2612-pg` in Central US. The existing `ragwhy-ai-dn2612` and `ragwhystoredn2612` accounts serve inference and storage from East US 2. [Open the hosted app](https://rag-why-web.proudgrass-a2d59e91.centralus.azurecontainerapps.io)
+
+The images were built for `linux/amd64` with local Docker Buildx and pushed to the Basic registry `ragwhydn2612` in Central US after the subscription rejected ACR Tasks. The web image was built from `ecd30a1` with `API_INTERNAL_URL=http://rag-why-api`. The API-family image is shared by the API, both workers, and the migration job.
+
+| Image | Source commit | Registry digest |
+| --- | --- | --- |
+| `rag-why-web` | `ecd30a1` | `sha256:0f5f84a6e9df6f486f2259a415764606a46821fc9edc9d5764d782d9f38a5bcb` |
+| `rag-why-api` | `c3fdd12` | `sha256:5f48428badceab71608259a753641d17935b984ebe7c5c6efe7afe2cd969dd72` |
+
+The rollout starts with the private database and environment, runs the migration job inside that network, and then brings up the apps. The live database reports PostgreSQL `16.16`, pgvector `0.8.7`, and six applied migrations. Only the web app has public ingress. See the [hosted verification](../../context/specs/08-deploy-and-submission.md#hosted-verification).
+
 ## What it provisions
 
 On the **create** path (`existingManagedEnvironmentId` and `existingPostgresResourceId` empty), the template may create:

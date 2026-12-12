@@ -11,9 +11,11 @@ Update this file after every meaningful implementation change.
 
 - **Unit 07 chat and inspector integrated** — The workspace shows committed answers from Unit 04 and opens the exact cited version with lazy PDF preview, quote highlighting, and source status.
 
+- **Unit 08 deployed and verified** — Central US Container Apps and private PostgreSQL are live. Azure OpenAI and storage are served by the existing East US 2 accounts. [Hosted verification](specs/08-deploy-and-submission.md#hosted-verification)
+
 ## Current Goal
 
-- Deploy the approved Central US stack and verify the hosted release.
+- The approved Central US deployment and hosted verification are complete. [Open the hosted app](https://rag-why-web.proudgrass-a2d59e91.centralus.azurecontainerapps.io)
 
 ## Completed
 
@@ -62,15 +64,7 @@ Update this file after every meaningful implementation change.
 
 - **Unit 07 inspector navigation and browser acceptance**: Escape and Back close the inspector and restore focus, scroll, and the draft. Forward revalidates the citation against authorized detail. The PDF browser run verified scroll restoration at 123px. On the integrated build, a delayed Forward response could not reopen the inspector after Back, and Forward after sign-out redirected to sign-in. The signed-in upload → ready → scope → ask → inspect → return flow passed at 1440px, 900px, and 320px in both themes with no page runtime errors. Mobile used 200% text with no horizontal overflow. Final local typecheck, 408 tests, production build, fixture-based eval, and Azure Bicep checks passed.
 
-## In Progress
-- **Unit 08** — Local Docker packaging and the Azure Bicep package are integrated. `bash deploy/azure/check.sh` passes build, lint, and policy checks. The Central US deployment is in progress. Azure OpenAI and storage stay in East US 2.
-
-## Next Up
-
-- Publish images, run the migration job, and verify the hosted app with the Azure model deployments.
-
-## Open Questions
-
+- **Unit 08 hosted acceptance (2026-12-12)** — Published digest-pinned amd64 images and ran the migration job before opening web ingress. Verified six migrations, PostgreSQL 16.16 with private access and required TLS, and pgvector 0.8.7. Synthetic hosted checks with live Azure models covered auth, two-account isolation, upload-to-ready, SSE, v2 activation, exact v1 bytes, abstention, citation scrubbing, and blob purge. The final API and worker image answered a two-page PDF table lookup with the expected value and a page 2 citation, then served that version over HTTP 206. Typecheck, 414 tests, production build, fixture-based eval, and the Bicep checks passed. [Release and image details](../deploy/azure/README.md#hosted-deployment)
 
 ## Locked Infrastructure & Architecture Decisions
 

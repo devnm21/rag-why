@@ -94,18 +94,6 @@ docker compose up --build
 
 Open **http://localhost:3000**. Do not commit `.env`; compose supplies local defaults.
 
-## Cloud follow-up (not executed)
-
-Planned target (documentation only — **no live URL**, no deployment in this unit):
-
-- **Azure Container Apps (Consumption, lean)**:
-  - External ingress: `apps/web`.
-  - Internal ingress: `apps/api`, minimum replicas ≥ 1 so ingest-dispatch recovery keeps running.
-  - Two worker Container Apps from the **same API image**, ingress disabled, scale to zero with **KEDA `azure-queue` rules** (`document-ingest`, `blob-delete`).
-- **Azure Database for PostgreSQL Flexible Server 16** with `vector` extension, private access, TLS.
-- One **manual migration Job** per release (compiled `migrate.js`, same `dist/drizzle` layout).
-- Azure Blob + Storage Queues in cloud (`ragwhystoredn2612`); managed identity adapter and spend caps to be reviewed before cutover.
-- Azure OpenAI (`ragwhy-ai-dn2612`) wired via env/Key Vault when product slices require it.
 ## Combined local verification
 
 Built both images and started the isolated Compose project with the compiled ingest and purge processes, PostgreSQL and Azurite. A local deterministic model service exercised provider configuration without paid calls. The public origin passed signup and session retrieval, upload-to-ready, v2 activation while preserving v1, exact v1 byte ranges and HEAD length, hard delete and physical blob purge. A repeat run of the compiled migration command left three migrations applied. The API ran as uid 1000 with writable upload scratch, and the ingest process exited successfully with a clear message when run without model settings.
@@ -116,4 +104,12 @@ Both images were rebuilt from a Git archive of `a756851`. Through the public ori
 
 The Bicep package in `deploy/azure/` deploys the private network, Postgres, Container Apps environment, and migration job first. After the migration succeeds, it creates the public web app, private API and independently scaled workers. The operator supplies digest-pinned images and the existing storage and AI resources. See [the runbook](../../deploy/azure/README.md) for exact inputs and verification.
 
-The subscription restricts Flexible Server in East US 2. The approved deployment uses Central US for Container Apps and PostgreSQL and the existing East US 2 AI and storage accounts. Central US lists the planned Burstable SKU and Container Apps Consumption.
+The subscription restricts Flexible Server in East US 2. The release uses Container Apps Consumption and private PostgreSQL Flexible Server `Standard_B1ms` in Central US. The existing Azure OpenAI and Storage accounts in East US 2 are configured through Container Apps secret references.
+
+## Hosted verification
+
+Azure ran the initial migration job before making the web app public. The live database reports PostgreSQL `16.16` and pgvector `0.8.7`, with required TLS and six applied migrations. The API has internal ingress and one minimum replica. Both queue-driven workers have no ingress and can scale to zero. [Open the hosted app](https://rag-why-web.proudgrass-a2d59e91.centralus.azurecontainerapps.io)
+
+Synthetic data through the public HTTPS origin verified signup, session retrieval, protected workspace access, tenant isolation, upload through actual Azure ingest, and SSE progress before a saved answer. The replacement check answered from v1 and then v2, served the exact v1 byte range after activation, and abstained on an unsupported question. The text fixture used an exact-quote question after a broader phrasing abstained. Delete removed file access and scrubbed the earlier citation excerpt immediately. The purge worker removed both test blobs, and the Storage account reported blob soft delete disabled with versioning unset.
+
+The final deployed API and ingest worker processed a synthetic two-page PDF with Azure Vision. Chat returned the expected value from the headerless continuation on page 2, saved a page 2 `vision_extracted` citation without copying page 1's header into its excerpt, and served the cited version's original bytes with HTTP 206. Sign-out closed access to the workspace. The hosted checks used synthetic fixtures and live models. Local typecheck, all 414 tests, production build, fixture-based eval, and the Azure Bicep checks passed.

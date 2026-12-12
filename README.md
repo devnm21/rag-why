@@ -76,7 +76,7 @@ For custom local Postgres credentials that require URL encoding, set a matching 
 
 The [Azure runbook](deploy/azure/README.md) covers building and publishing the two images, preparing the deployment inputs, and running the migration job before revealing the web app.
 
-The cloud deployment targets Central US for Container Apps and PostgreSQL. It uses the existing East US 2 AI and storage accounts. See the [deployment specification](context/specs/08-deploy-and-submission.md) for verification.
+The hosted app runs in Central US with private PostgreSQL and uses the existing East US 2 AI and storage accounts. [Open ViralLens Document Chat](https://rag-why-web.proudgrass-a2d59e91.centralus.azurecontainerapps.io) · [Deployment verification](context/specs/08-deploy-and-submission.md#hosted-verification)
 
 ## Demo walkthrough
 
