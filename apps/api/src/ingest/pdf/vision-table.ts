@@ -39,6 +39,7 @@ export function parseVisionMarkdownTable(
   markdown: string,
   inheritedHeaderCells: readonly string[] | null,
   pageNumber: number,
+  inheritedHeaderSeenOnPage: boolean,
 ): ParsedTable {
   const trimmed = markdown.trim();
   const fenced = /^(`{3,}|~{3,})[ \t]*(?:markdown|md)?[ \t]*\r?\n([\s\S]*?)\r?\n\1$/i.exec(trimmed);
@@ -59,8 +60,12 @@ export function parseVisionMarkdownTable(
   let bodyStart = 0;
 
   if (lines.length >= 2 && isSeparatorRow(lines[1] ?? "")) {
-    headerCells = parseTableRow(lines[0] ?? "");
-    separatorLine = lines[1] ?? "";
+    const modelHeader = parseTableRow(lines[0] ?? "");
+    const copiedHeader = inheritedHeaderCells !== null && !inheritedHeaderSeenOnPage &&
+      inheritedHeaderCells.length === modelHeader.length &&
+      modelHeader.every((cell, index) => cell.toLowerCase() === inheritedHeaderCells[index]?.toLowerCase());
+    headerCells = copiedHeader ? [...inheritedHeaderCells] : modelHeader;
+    separatorLine = copiedHeader ? null : (lines[1] ?? "");
     bodyStart = 2;
   } else if (inheritedHeaderCells !== null) {
     headerCells = [...inheritedHeaderCells];

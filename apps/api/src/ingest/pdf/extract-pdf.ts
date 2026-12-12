@@ -155,10 +155,16 @@ export async function extractPdfUnits(
 
               pushProseSegment(outsideTable?.leadingProse ?? []);
 
+              const normalizeHeader = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
+              const inheritedHeaderText = normalizeHeader(inheritedHeader?.join(" ") ?? "");
+              const inheritedHeaderSeenOnPage = pageLines.some((line) =>
+                normalizeHeader(line.items.map((item) => item.text).join(" ")) === inheritedHeaderText,
+              );
               const parsed = parseVisionMarkdownTable(
                 visionResult.markdown,
                 inheritedHeader,
                 pageNumber,
+                inheritedHeaderSeenOnPage,
               );
               units.push(...parsedTableToRowUnits(parsed, pageNumber));
               inheritedHeader = parsed.localHeaderCells ?? inheritedHeader;

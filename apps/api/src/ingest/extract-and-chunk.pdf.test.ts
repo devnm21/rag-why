@@ -129,9 +129,9 @@ describe("extractAndChunk PDF", () => {
     expect(result.chunks[0]?.extractionSource).toBe("vision_extracted");
   });
 
-  it("adjacent pages: inherited header appears once in page 2 retrievalText but not excerpt", async () => {
+  it.each(["| a2 | b2 |", "| H1 | H2 |\n| --- | --- |\n| a2 | b2 |"])(
+    "keeps the inherited header in retrieval text only with continuation output %j", async (page2) => {
     const page1 = `| H1 | H2 |\n| --- | --- |\n| a | b |`;
-    const page2 = `| a2 | b2 |`;
     const vision = vi.fn(async (input) => {
       if (input.pageNumber === 1) {
         return { markdown: page1 };
