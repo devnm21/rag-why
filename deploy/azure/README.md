@@ -15,6 +15,8 @@ The images were built for `linux/amd64` with local Docker Buildx and pushed to t
 | `rag-why-web` | `ecd30a1` | `sha256:0f5f84a6e9df6f486f2259a415764606a46821fc9edc9d5764d782d9f38a5bcb` |
 | `rag-why-api` | `c3fdd12` | `sha256:5f48428badceab71608259a753641d17935b984ebe7c5c6efe7afe2cd969dd72` |
 
+Web revision `rag-why-web--0000003` runs the workspace and auth polish through `3a30d3c`. It appends the rebuilt Next standalone output and static assets to the Linux runtime. The resulting image is `sha256:0dbd208485fc78bbdd9aa17cf6b8eff30b02a077f8ec3fc170dcb375f7a86808`. The live browser smoke verified sign-up and sign-out, the 960px workspace, and the theme icon inside both auth card headers.
+
 The rollout starts with the private database and environment, runs the migration job inside that network, and then brings up the apps. The live database reports PostgreSQL `16.16`, pgvector `0.8.7`, and six applied migrations. Only the web app has public ingress. See the [hosted verification](../../context/specs/08-deploy-and-submission.md#hosted-verification).
 
 ## What it provisions

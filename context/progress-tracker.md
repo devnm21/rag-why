@@ -15,7 +15,7 @@ Update this file after every meaningful implementation change.
 
 ## Current Goal
 
-- Simplified workspace and auth copy. Kept upload limits, AI processing, and deletion consequences in the relevant controls. Centered the workspace content at up to 960px.
+- Shipped simpler workspace and auth copy, a centered 960px workspace, and a theme icon within both auth card headers. Verified on hosted web revision `0000003`, including sign-up and sign-out. The web build and 209 tests passed.
 
 - Workspace controls polished and browser-verified on desktop, tablet and a 320px viewport at 200% text. The account dropdown consumes Escape before the enclosing Documents drawer. The composer recalculates its height when the pane width or visual viewport changes. Completed uploads stay in the vault so they no longer push the transcript down.
 
