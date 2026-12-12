@@ -92,6 +92,7 @@ Update this file after every meaningful implementation change.
 
 ## Caught AI Mistakes
 
+- **Hosted search rewrite**: The query model returned a formatted answer and a link for a first-turn question that mentioned a table. PostgreSQL rejected it with `54000` before generation. First turns now search with the original question. Later turns reject formatted rewrites, and a lexical savepoint preserves vector results if PostgreSQL rejects the text query's complexity.
 - **Hosted Vision table**: Azure's Vision model returned a complete Markdown table inside a code fence. The table parser read the fence as a table row and rejected the upload. It now removes a single enclosing Markdown fence before applying the same header and row validation. The prompt asks the model to copy visible headers and return body rows alone on a continuation page.
 - **Vision continuation provenance**: On a headerless continuation page, Azure sometimes repeated the previous page's column names anyway. For native text tables the worker checks whether the repeated header is present in the current page text and keeps copied headers in retrieval context only.
 - **Hosted grounded prose**: GPT-4o put the citation before a period and the evidence matcher kept a space where the citation had been. It rejected the otherwise exact quote. The verifier now handles that typography and the prompt asks for literal source spans. The parser also advances when prose contains a literal pipe without a table delimiter.

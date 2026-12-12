@@ -12,6 +12,8 @@ Pure TypeScript modules under `apps/api/src/rag/` and owner-scoped retrieval in 
 
 Query condensation, listwise rerank, and send/retry SSE are specified in the conversation section below. `apps/api/eval/retrieval-fixture.json` remains a no-model fusion check in `apps/api/src/eval/retrieval-scorer.test.ts`. Root `pnpm eval` builds `@rag/shared` then runs `apps/api/src/eval/cli.ts` (disposable `rag_why_eval_*` database, no root `.env`).
 
+First turns search the original question. Later turns may use a single-line rewrite that preserves identifiers. A rewrite that contains a formatted answer falls back to the original question. A PostgreSQL text-query complexity error rolls back only the full-text search savepoint, preserving the vector and exact-identifier hits.
+
 ### Retrieval shortlist options
 
 `retrieveScopedChunks(..., options?)` extends the existing optional object (same fifth argument as `onScopeResolved` hooks):

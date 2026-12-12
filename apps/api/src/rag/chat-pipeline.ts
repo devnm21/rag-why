@@ -23,7 +23,7 @@ import type { SseWriter } from "./chat-sse.js";
 import type { EvidenceCandidate, ReleasedAnswer } from "./evidence-gate.js";
 import { STANDARD_ABSTENTION_MARKDOWN, releaseAnswerDraft } from "./evidence-gate.js";
 import { renderEvidencePrompt } from "./evidence-prompt.js";
-import { priorUserQuestionsForCondense, rewriteDroppedIdentifiers } from "./query-condense.js";
+import { priorUserQuestionsForCondense, searchQueryFromRewrite } from "./query-condense.js";
 import { rankRetrievalCandidates } from "./rank.js";
 import type { HybridRetriever, RetrievedCandidate } from "./retriever.js";
 import { CHAT_HIT_POOL_LIMIT, selectFinalHits, type PoolHit } from "./select-final-hits.js";
@@ -133,17 +133,17 @@ export async function runTurnPipeline(input: RunTurnPipelineInput): Promise<void
       await failOpen();
       return;
     }
-    try {
-      const rewritten = await input.models.condenseQuery({
-        currentQuestion: input.question,
-        priorUserQuestions: condensedPrior,
-        signal,
-      });
-      if (!rewriteDroppedIdentifiers(input.question, rewritten)) {
-        queryText = rewritten.trim() || input.question;
+    if (condensedPrior.length > 0) {
+      try {
+        const rewritten = await input.models.condenseQuery({
+          currentQuestion: input.question,
+          priorUserQuestions: condensedPrior,
+          signal,
+        });
+        queryText = searchQueryFromRewrite(input.question, rewritten);
+      } catch {
+        queryText = input.question;
       }
-    } catch {
-      queryText = input.question;
     }
     if (signal.aborted) {
       await failOpen();

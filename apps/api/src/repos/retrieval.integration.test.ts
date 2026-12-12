@@ -77,6 +77,36 @@ async function seedReadyDocument(input: {
 }
 
 describe("retrieveScopedChunks", () => {
+  it("keeps dense results when PostgreSQL rejects a formatted text query", async () => {
+    const userId = `user_${randomUUID()}`;
+    const documentId = randomUUID();
+    const versionId = randomUUID();
+    const embedding = unitVector(0);
+    const text = "| Service tier | Handling fee (USD) |\n|--------------|--------------------|\n| Aurora | $15 [source](https://example.com/fees) |";
+    await insertUser(userId);
+    await seedReadyDocument({
+      userId,
+      documentId,
+      versionId,
+      title: "Fee schedule",
+      chunks: [{
+        chunkIndex: 0,
+        text: "Aurora has a handling fee.",
+        sourceExcerpt: "Aurora has a handling fee.",
+        embedding,
+        location: { kind: "text", lineStart: 1, lineEnd: 1 },
+      }],
+    });
+
+    await expect(ctx.pool.query("select websearch_to_tsquery('english', $1)", [text]))
+      .rejects.toThrow(/tsquery (?:is too complex|stack too small)/);
+    const result = await retrieveScopedChunks(userId, [documentId], { text, embedding }, ctx.db, {
+      includeLegRankings: true,
+    });
+    expect(result.hits.map((hit) => hit.versionId)).toEqual([versionId]);
+    expect(result.legRankings?.lexicalIds).toEqual([]);
+  });
+
   it("rejects empty scope, blank query, and bad embeddings", async () => {
     const user = `user_${randomUUID()}`;
     await insertUser(user);

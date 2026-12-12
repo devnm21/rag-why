@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractQuestionIdentifiers, rewriteDroppedIdentifiers } from "./query-condense.js";
+import { extractQuestionIdentifiers, rewriteDroppedIdentifiers, searchQueryFromRewrite } from "./query-condense.js";
 
 describe("query condense identifier guard", () => {
   it("detects dropped UUIDs in rewrite", () => {
@@ -13,5 +13,13 @@ describe("query condense identifier guard", () => {
     const ids = extractQuestionIdentifiers('Find "Section 9.2" limit of 42 units');
     expect(ids).toContain('"Section 9.2"');
     expect(ids).toContain("42");
+  });
+
+  it("keeps the original question when the rewrite is empty or formatted as an answer", () => {
+    const question = "What is the handling fee for Aurora?";
+    expect(searchQueryFromRewrite(question, "")).toBe(question);
+    expect(searchQueryFromRewrite(question, "| Tier | Fee |\n| --- | --- |\n| Aurora | $15 | ")).toBe(question);
+    expect(searchQueryFromRewrite(question, "[Fee source](https://example.com/fees)")).toBe(question);
+    expect(searchQueryFromRewrite(question, "Aurora handling fee")).toBe("Aurora handling fee");
   });
 });

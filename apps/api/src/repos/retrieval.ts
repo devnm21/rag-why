@@ -1,5 +1,6 @@
 import { ExtractionSourceSchema, SourceLocationSchema } from "@rag/shared";
-import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, DrizzleQueryError, eq, inArray, sql, type SQL } from "drizzle-orm";
+import pg from "pg";
 import { z } from "zod";
 import type { Db } from "../db/index.js";
 import { documents, documentVersions } from "../db/domain-schema.js";
@@ -328,18 +329,31 @@ export async function retrieveScopedChunks(
         }
       }
 
-      const ftsResult = await tx.execute<{ id: string }>(sql`
-        SELECT adc.id::text AS id
-        FROM active_document_chunks adc,
-          websearch_to_tsquery('english', ${queryText}) query
-        WHERE ${scopeFilterSql(userId, docIdArray, verIdArray)}
-          AND query::text <> ''
-          AND adc.content @@ query
-        ORDER BY ts_rank_cd(adc.content, query) DESC, adc.id ASC
-        LIMIT 25
-      `);
+      // A savepoint keeps a rejected text query from rolling back the usable vector results.
+      const ftsRows = await tx.transaction(async (lexical) => {
+        const result = await lexical.execute<{ id: string }>(sql`
+          SELECT adc.id::text AS id
+          FROM active_document_chunks adc,
+            websearch_to_tsquery('english', ${queryText}) query
+          WHERE ${scopeFilterSql(userId, docIdArray, verIdArray)}
+            AND query::text <> ''
+            AND adc.content @@ query
+          ORDER BY ts_rank_cd(adc.content, query) DESC, adc.id ASC
+          LIMIT 25
+        `);
+        return result.rows;
+      }).catch((error: unknown) => {
+        const cause = error instanceof DrizzleQueryError ? error.cause : error;
+        if (
+          cause instanceof pg.DatabaseError &&
+          (cause.code === "54000" || (cause.code === "XX000" && cause.message === "tsquery stack too small"))
+        ) {
+          return [];
+        }
+        throw error;
+      });
 
-      for (const row of ftsResult.rows) {
+      for (const row of ftsRows) {
         if (lexicalIds.length >= 25) {
           break;
         }

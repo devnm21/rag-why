@@ -45,6 +45,14 @@ export function rewriteDroppedIdentifiers(original: string, rewritten: string): 
   });
 }
 
+export function searchQueryFromRewrite(question: string, rewrite: string): string {
+  const candidate = rewrite.trim();
+  if (!candidate || candidate.length > 500 || /[\r\n|]|```|\]\(/.test(candidate)) {
+    return question;
+  }
+  return rewriteDroppedIdentifiers(question, candidate) ? question : candidate;
+}
+
 export function priorUserQuestionsForCondense(questions: readonly string[]): string[] {
   return questions
     .slice(-MAX_PRIOR_QUESTIONS)
