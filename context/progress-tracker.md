@@ -23,7 +23,7 @@ Update this file after every meaningful implementation change.
 
 ## Completed
 
-- **Auth editorial** — Added a sample question, answer, and linked source excerpt to the desktop sign-in and sign-up panel. Verified both themes and 320px at 200% text in Chrome. Web typecheck and 209 tests passed.
+- **Auth editorial** — Added a sample question, answer, and highlighted source excerpt to the desktop sign-in and sign-up panel. Verified both themes and 320px at 200% text locally and on hosted web revision `0000004`. Web build, typecheck, and 209 tests passed.
 
 - **Unit 08 local Docker (2026-12-12, worktree `t3-5d96d42a`, branch `t3/unit-08-docker-packaging`)** — `Dockerfile.api`, `Dockerfile.web`, `.dockerignore`, full compose stack (loopback ports, explicit in-network Azurite endpoints, `NODE_ENV=production` auth env from compose, `bootstrap-storage` one-shot, `dist/drizzle` migration copy, ingest worker `restart: on-failure` stub vs blob `unless-stopped`). Verified `pnpm install`, `@rag/api` `tsc` build, and compiled migrate folder resolution. **Not verified in this worktree:** full `docker compose up --build` smoke (default ports avoided; parent isolation). **Not done:** Azure ACA / Postgres Flexible Server deploy.
 
