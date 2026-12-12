@@ -14,11 +14,15 @@ import {
   type ConversationSummary,
   type ConversationTurn,
 } from "@rag/shared";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "../db/index.js";
 import { conversations, messages } from "../db/domain-schema.js";
 import { AppHttpError } from "../http/errors.js";
 import { buildConversationDetail, mapConversationSummary, mapTurnFromRows } from "./conversation-presenter.js";
+import {
+  isDefaultConversationTitle,
+  shortConversationTitleFromQuestion,
+} from "./conversation-title.js";
 import {
   expireRunningAttemptsInConversation,
   lockConversationForUpdate,
@@ -51,8 +55,45 @@ export async function listConversationsForUser(
 
   const truncated = rows.length > CONVERSATION_LIST_LIMIT;
   const slice = truncated ? rows.slice(0, CONVERSATION_LIST_LIMIT) : rows;
+  const untitledIds = slice
+    .filter((row) => isDefaultConversationTitle(row.title))
+    .map((row) => row.id);
+
+  const firstQuestionByConversationId = new Map<string, string>();
+  if (untitledIds.length > 0) {
+    const userMessageRows = await db
+      .select({
+        conversationId: messages.conversationId,
+        content: messages.content,
+      })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.userId, userId),
+          eq(messages.role, "user"),
+          inArray(messages.conversationId, untitledIds),
+        ),
+      )
+      .orderBy(messages.createdAt, messages.id);
+
+    for (const msg of userMessageRows) {
+      if (!firstQuestionByConversationId.has(msg.conversationId)) {
+        firstQuestionByConversationId.set(msg.conversationId, msg.content);
+      }
+    }
+  }
+
   return {
-    conversations: slice.map(mapConversationSummary),
+    conversations: slice.map((row) => {
+      const firstQuestion = firstQuestionByConversationId.get(row.id);
+      if (firstQuestion !== undefined && isDefaultConversationTitle(row.title)) {
+        return mapConversationSummary({
+          ...row,
+          title: shortConversationTitleFromQuestion(firstQuestion),
+        });
+      }
+      return mapConversationSummary(row);
+    }),
     truncated,
   };
 }
@@ -121,7 +162,14 @@ export async function loadConversationDetailForUser(
       conversation = refreshed;
     }
     const turns = await loadTurnsForConversation(userId, conversationId, tx);
-    return buildConversationDetail(conversation, turns);
+    const resolvedConversation =
+      isDefaultConversationTitle(conversation.title) && turns.length > 0
+        ? {
+            ...conversation,
+            title: shortConversationTitleFromQuestion(turns[0]!.question),
+          }
+        : conversation;
+    return buildConversationDetail(resolvedConversation, turns);
   });
 }
 

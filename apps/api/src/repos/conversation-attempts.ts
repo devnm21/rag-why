@@ -25,6 +25,10 @@ import { uniqueViolationConstraint, rethrowIfUniqueViolation } from "../http/db-
 import { AppHttpError } from "../http/errors.js";
 import { mapTurnFromRows } from "./conversation-presenter.js";
 import {
+  isDefaultConversationTitle,
+  shortConversationTitleFromQuestion,
+} from "./conversation-title.js";
+import {
   expireRunningAttemptsInConversation,
   lockConversationForUpdate,
   lockConversationMessages,
@@ -148,10 +152,19 @@ function notRetryable(): AppHttpError {
   return new AppHttpError(409, "ATTEMPT_NOT_RETRYABLE", "Attempt cannot be retried");
 }
 
-function bumpConversation(userId: string, conversationId: string, tx: DbOrTx) {
+function bumpConversation(
+  userId: string,
+  conversationId: string,
+  tx: DbOrTx,
+  nextTitle?: string,
+) {
   return tx
     .update(conversations)
-    .set({ updatedAt: sql`now()` })
+    .set(
+      nextTitle !== undefined
+        ? { title: nextTitle, updatedAt: sql`now()` }
+        : { updatedAt: sql`now()` },
+    )
     .where(and(eq(conversations.id, conversationId), eq(conversations.userId, userId)));
 }
 
@@ -256,7 +269,10 @@ export async function admitTurnAttempt(
 
     await consumeChatTurnHourQuota(userId, maxChatTurnsPerHour, tx);
 
-    await bumpConversation(userId, conversationId, tx);
+    const nextTitle = isDefaultConversationTitle(conversation.title)
+      ? shortConversationTitleFromQuestion(input.question)
+      : undefined;
+    await bumpConversation(userId, conversationId, tx, nextTitle);
 
     const created = await findTurnRowsByClientKey(
       userId,
