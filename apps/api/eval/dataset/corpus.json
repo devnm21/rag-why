@@ -1,0 +1,38 @@
+{
+  "documents": [
+    {
+      "key": "d1_fees",
+      "title": "USPTO fee schedule",
+      "format": "pdf",
+      "versions": [
+        { "version": 1, "file": "d1_fees.v1.pdf", "note": "Patent fees only, effective through January 18, 2025 (last revised January 1, 2025)" },
+        { "version": 2, "file": "d1_fees.v2.pdf", "note": "Full schedule, effective January 19, 2025 (last revised November 1, 2026)" }
+      ]
+    },
+    {
+      "key": "d2_spec",
+      "title": "Kubernetes: Pod Lifecycle",
+      "format": "markdown",
+      "versions": [{ "version": 1, "file": "d2_spec.md" }]
+    },
+    {
+      "key": "d3_data",
+      "title": "FDIC bank failures 2008-2012",
+      "format": "csv",
+      "versions": [{ "version": 1, "file": "d3_data.csv" }]
+    },
+    {
+      "key": "d4_rfc",
+      "title": "RFC 6585: Additional HTTP Status Codes",
+      "format": "text",
+      "versions": [{ "version": 1, "file": "d4_rfc.txt" }]
+    },
+    {
+      "key": "d5_memo",
+      "title": "Fee planning memo (synthetic)",
+      "format": "markdown",
+      "synthetic": true,
+      "versions": [{ "version": 1, "file": "d5_memo.md" }]
+    }
+  ]
+}

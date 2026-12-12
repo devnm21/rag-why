@@ -1,0 +1,250 @@
+[
+  {
+    "id": "aggregation-01",
+    "category": "aggregation",
+    "tags": ["sum:99461+2153690+204925+340986"],
+    "split": "dev",
+    "question": "What was the combined total assets (QBFASSET) of all banks that failed on January 21, 2011?",
+    "scope": ["d3_data"],
+    "expected": {
+      "kind": "value",
+      "value": "2799062",
+      "computed": true
+    },
+    "goldSpans": [
+      {
+        "doc": "d3_data",
+        "version": 1,
+        "location": { "kind": "csv", "rowStart": 340, "rowEnd": 340 },
+        "quote": "19758,\"MCDONOUGH, GA\",43538.236,\"1/21/2011\",\"3894\",\"ENTERPRISE BANKING COMPANY\",99461,94591,\"FAILURE\",\"DIF\""
+      },
+      {
+        "doc": "d3_data",
+        "version": 1,
+        "location": { "kind": "csv", "rowStart": 341, "rowEnd": 341 },
+        "quote": "31293,\"DENVER, CO\",133152.576,\"1/21/2011\",\"3895\",\"UNITED WESTERN BANK\",2153690,1535194,\"FAILURE\",\"DIF\""
+      },
+      {
+        "doc": "d3_data",
+        "version": 1,
+        "location": { "kind": "csv", "rowStart": 342, "rowEnd": 342 },
+        "quote": "34516,\"ASHEVILLE, NC\",43944.583,\"1/21/2011\",\"3896\",\"THE BANK OF ASHEVILLE\",204925,199394,\"FAILURE\",\"DIF\""
+      },
+      {
+        "doc": "d3_data",
+        "version": 1,
+        "location": { "kind": "csv", "rowStart": 343, "rowEnd": 343 },
+        "quote": "57868,\"EASLEY, SC\",45189.045,\"1/21/2011\",\"3897\",\"COMMUNITYSOUTH BANK AND TRUST\",340986,314250,\"FAILURE\",\"DIF\""
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "aggregation-02",
+    "category": "aggregation",
+    "tags": ["sum:3038053+234812"],
+    "split": "dev",
+    "question": "What is the sum of total deposits (QBFDEP) for institutions that failed on July 25, 2008?",
+    "scope": ["d3_data"],
+    "expected": {
+      "kind": "value",
+      "value": "3272865",
+      "computed": true
+    },
+    "goldSpans": [
+      {
+        "doc": "d3_data",
+        "version": 1,
+        "location": { "kind": "csv", "rowStart": 7, "rowEnd": 7 },
+        "quote": "27011,\"RENO, NV\",709446.213,\"7/25/2008\",\"3561\",\"FIRST NATIONAL BANK OF NEVADA\",3411145,3038053,\"FAILURE\",\"DIF\""
+      },
+      {
+        "doc": "d3_data",
+        "version": 1,
+        "location": { "kind": "csv", "rowStart": 8, "rowEnd": 8 },
+        "quote": "57961,\"NEWPORT BEACH, CA\",92139.375,\"7/25/2008\",\"3562\",\"FIRST HERITAGE BANK N.A.\",255376,234812,\"FAILURE\",\"DIF\""
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "aggregation-03",
+    "category": "aggregation",
+    "tags": ["count:2"],
+    "split": "dev",
+    "question": "How many bank failures are recorded for January 7, 2011?",
+    "scope": ["d3_data"],
+    "expected": {
+      "kind": "value",
+      "value": "2",
+      "computed": true
+    },
+    "goldSpans": [
+      {
+        "doc": "d3_data",
+        "version": 1,
+        "location": { "kind": "csv", "rowStart": 337, "rowEnd": 337 },
+        "quote": "34965,\"ORLANDO, FL\",88904.018,\"1/7/2011\",\"3891\",\"FIRST COMMERCIAL BANK OF FLORIDA\",578638,537223,\"FAILURE\",\"DIF\""
+      },
+      {
+        "doc": "d3_data",
+        "version": 1,
+        "location": { "kind": "csv", "rowStart": 338, "rowEnd": 338 },
+        "quote": "57820,\"SCOTTSDALE, AZ\",32224.202,\"1/7/2011\",\"3892\",\"LEGACY BANK\",136446,119685,\"FAILURE\",\"DIF\""
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "aggregation-04",
+    "category": "aggregation",
+    "tags": ["sum:37841.406+281134.119+182002.207+83036.626+5398.076+34708.016"],
+    "split": "dev",
+    "question": "What is the combined estimated failure cost (COST field) for all banks that failed on April 15, 2011?",
+    "scope": ["d3_data"],
+    "expected": {
+      "kind": "value",
+      "value": "624120.45",
+      "computed": true
+    },
+    "goldSpans": [
+      {
+        "doc": "d3_data",
+        "version": 1,
+        "location": { "kind": "csv", "rowStart": 365, "rowEnd": 365 },
+        "quote": "14273,\"CARTHAGE, MS\",37841.406,\"4/15/2011\",\"3919\",\"HERITAGE BANKING GROUP\",228328,205035,\"FAILURE\",\"DIF\""
+      },
+      {
+        "doc": "d3_data",
+        "version": 1,
+        "location": { "kind": "csv", "rowStart": 366, "rowEnd": 366 },
+        "quote": "17750,\"BIRMINGHAM, AL\",281134.119,\"4/15/2011\",\"3920\",\"SUPERIOR BANK\",2977290,2736201,\"FAILURE\",\"DIF\""
+      },
+      {
+        "doc": "d3_data",
+        "version": 1,
+        "location": { "kind": "csv", "rowStart": 367, "rowEnd": 367 },
+        "quote": "19794,\"BIRMINGHAM, AL\",182002.207,\"4/15/2011\",\"3921\",\"NEXITY BANK\",757574,611681,\"FAILURE\",\"DIF\""
+      },
+      {
+        "doc": "d3_data",
+        "version": 1,
+        "location": { "kind": "csv", "rowStart": 368, "rowEnd": 368 },
+        "quote": "21495,\"CARTERSVILLE, GA\",83036.626,\"4/15/2011\",\"3922\",\"BARTOW COUNTY BANK\",314019,290005,\"FAILURE\",\"DIF\""
+      },
+      {
+        "doc": "d3_data",
+        "version": 1,
+        "location": { "kind": "csv", "rowStart": 369, "rowEnd": 369 },
+        "quote": "24099,\"ROSEMOUNT, MN\",5398.076,\"4/15/2011\",\"3923\",\"ROSEMOUNT NATIONAL BANK\",21454,20980,\"FAILURE\",\"DIF\""
+      },
+      {
+        "doc": "d3_data",
+        "version": 1,
+        "location": { "kind": "csv", "rowStart": 370, "rowEnd": 370 },
+        "quote": "57705,\"EAST ELLIJAY, GA\",34708.016,\"4/15/2011\",\"3924\",\"NEW HORIZONS BANK\",103055,99022,\"FAILURE\",\"DIF\""
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "aggregation-05",
+    "category": "aggregation",
+    "tags": ["sum:120+96+130"],
+    "split": "dev",
+    "question": "What is the total small-entity fee for USPTO fee codes 1012/2012/3012, 1013/2013/3013, and 1005/2005/3005 combined?",
+    "scope": ["d1_fees"],
+    "expected": {
+      "kind": "value",
+      "value": "$346.00",
+      "aliases": ["346.00", "346"],
+      "computed": true
+    },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": { "kind": "pdf", "pageStart": 1, "pageEnd": 1 },
+        "quote": "1012/2012/3012   1.16(b)   Basic filing fee - Design   300.00   120.00   60.00"
+      },
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": { "kind": "pdf", "pageStart": 1, "pageEnd": 1 },
+        "quote": "1013/2013/3013   1.16(c)   Basic filing fee - Plant   240.00   96.00   48.00"
+      },
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": { "kind": "pdf", "pageStart": 1, "pageEnd": 1 },
+        "quote": "1005/2005/3005   1.16(d)   Provisional application filing fee   325.00   130.00   65.00"
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "aggregation-06",
+    "category": "aggregation",
+    "tags": ["sum:68+26"],
+    "split": "dev",
+    "question": "For small entities, what is the combined surcharge for fee codes 1051/2051/3051 and 1052/2052/3052?",
+    "scope": ["d1_fees"],
+    "expected": {
+      "kind": "value",
+      "value": "$94.00",
+      "aliases": ["94.00", "94"],
+      "computed": true
+    },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": { "kind": "pdf", "pageStart": 1, "pageEnd": 1 },
+        "quote": "1051/2051/3051   1.16(f)   Surcharge - Late filing fee, search fee, 170.00   68.00   34.00"
+      },
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": { "kind": "pdf", "pageStart": 1, "pageEnd": 1 },
+        "quote": "1052/2052/3052   1.16(g)   Surcharge - Late provisional filing fee or cover 65.00   26.00   13.00"
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "aggregation-07",
+    "category": "aggregation",
+    "tags": ["sum:70+60"],
+    "split": "dev",
+    "question": "What is the total micro-entity basic filing fee for utility code 1011/2011/3011 plus design code 1012/2012/3012?",
+    "scope": ["d1_fees"],
+    "expected": {
+      "kind": "value",
+      "value": "$130.00",
+      "aliases": ["130.00", "130"],
+      "computed": true
+    },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": { "kind": "pdf", "pageStart": 1, "pageEnd": 1 },
+        "quote": "1011/2011/3011   1.16(a)   Basic filing fee - Utility (paper filing also 350.00   140.00   70.00"
+      },
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": { "kind": "pdf", "pageStart": 1, "pageEnd": 1 },
+        "quote": "1012/2012/3012   1.16(b)   Basic filing fee - Design   300.00   120.00   60.00"
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  }
+]

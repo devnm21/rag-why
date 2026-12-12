@@ -1,0 +1,159 @@
+[
+  {
+    "id": "single_fact-01",
+    "category": "single_fact",
+    "tags": [],
+    "split": "dev",
+    "question": "How long is the default graceful termination window for a Pod?",
+    "scope": ["d2_spec"],
+    "expected": {
+      "kind": "value",
+      "value": "30 seconds",
+      "aliases": ["30"]
+    },
+    "goldSpans": [
+      {
+        "doc": "d2_spec",
+        "version": 1,
+        "location": { "kind": "markdown", "lineStart": 134, "lineEnd": 134 },
+        "quote": "A Pod is granted a term to terminate gracefully, which defaults to 30 seconds."
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "single_fact-02",
+    "category": "single_fact",
+    "tags": [],
+    "split": "dev",
+    "question": "What is the default `restartPolicy` on a Pod spec?",
+    "scope": ["d2_spec"],
+    "expected": {
+      "kind": "value",
+      "value": "Always"
+    },
+    "goldSpans": [
+      {
+        "doc": "d2_spec",
+        "version": 1,
+        "location": { "kind": "markdown", "lineStart": 270, "lineEnd": 271 },
+        "quote": "The `spec` of a Pod has a `restartPolicy` field with possible values Always, OnFailure,\nand Never. The default value is Always."
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "single_fact-03",
+    "category": "single_fact",
+    "tags": [],
+    "split": "dev",
+    "question": "What is the maximum exponential backoff delay between kubelet container restarts in the same Pod?",
+    "scope": ["d2_spec"],
+    "expected": {
+      "kind": "value",
+      "value": "300 seconds",
+      "aliases": ["300", "5 minutes"]
+    },
+    "goldSpans": [
+      {
+        "doc": "d2_spec",
+        "version": 1,
+        "location": { "kind": "markdown", "lineStart": 387, "lineEnd": 388 },
+        "quote": "restarts them with an exponential backoff delay (10s, 20s, 40s, …), that is capped at\n300 seconds (5 minutes)."
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "single_fact-04",
+    "category": "single_fact",
+    "tags": [],
+    "split": "dev",
+    "question": "Starting in which Kubernetes version does the kubelet move deleted Pods to a terminal phase before API removal?",
+    "scope": ["d2_spec"],
+    "expected": {
+      "kind": "value",
+      "value": "1.27"
+    },
+    "goldSpans": [
+      {
+        "doc": "d2_spec",
+        "version": 1,
+        "location": { "kind": "markdown", "lineStart": 138, "lineEnd": 138 },
+        "quote": "Since Kubernetes 1.27, the kubelet transitions deleted Pods to a terminal phase"
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "single_fact-05",
+    "category": "single_fact",
+    "tags": [],
+    "split": "dev",
+    "question": "What is the RFC number for Additional HTTP Status Codes?",
+    "scope": ["d4_rfc"],
+    "expected": {
+      "kind": "value",
+      "value": "6585"
+    },
+    "goldSpans": [
+      {
+        "doc": "d4_rfc",
+        "version": 1,
+        "location": { "kind": "text", "lineStart": 8, "lineEnd": 8 },
+        "quote": "Request for Comments: 6585                                     Rackspace"
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "single_fact-06",
+    "category": "single_fact",
+    "tags": [],
+    "split": "dev",
+    "question": "HTTP 429 is defined for which throttling scenario?",
+    "scope": ["d4_rfc"],
+    "expected": {
+      "kind": "value",
+      "value": "rate limiting",
+      "aliases": ["too many requests"]
+    },
+    "goldSpans": [
+      {
+        "doc": "d4_rfc",
+        "version": 1,
+        "location": { "kind": "text", "lineStart": 134, "lineEnd": 135 },
+        "quote": "   The 429 status code indicates that the user has sent too many\n   requests in a given amount of time (\"rate limiting\")."
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "single_fact-07",
+    "category": "single_fact",
+    "tags": [],
+    "split": "dev",
+    "question": "In the RFC 6585 example 429 response, what Retry-After value is shown?",
+    "scope": ["d4_rfc"],
+    "expected": {
+      "kind": "value",
+      "value": "3600"
+    },
+    "goldSpans": [
+      {
+        "doc": "d4_rfc",
+        "version": 1,
+        "location": { "kind": "text", "lineStart": 145, "lineEnd": 145 },
+        "quote": "   Retry-After: 3600"
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  }
+]

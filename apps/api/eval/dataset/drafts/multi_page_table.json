@@ -1,0 +1,163 @@
+[
+  {
+    "id": "multi_page_table-01",
+    "category": "multi_page_table",
+    "tags": ["no-header-on-page"],
+    "split": "dev",
+    "question": "What is the micro entity fee to republish a patent application?",
+    "scope": ["d1_fees"],
+    "expected": {
+      "kind": "value",
+      "value": "$344.00",
+      "aliases": ["344.00", "344", "$344"]
+    },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": { "kind": "pdf", "pageStart": 3, "pageEnd": 3 },
+        "quote": "1505/2505/3505   1.18(d)(3)   Publication fee for republication   344.00   344.00   344.00*"
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "multi_page_table-02",
+    "category": "multi_page_table",
+    "tags": ["no-header-on-page"],
+    "split": "dev",
+    "question": "What fee does a small entity pay for early or voluntary publication?",
+    "scope": ["d1_fees"],
+    "expected": {
+      "kind": "value",
+      "value": "$0.00",
+      "aliases": ["0.00", "0", "$0"]
+    },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": { "kind": "pdf", "pageStart": 3, "pageEnd": 3 },
+        "quote": "n/a   1.18(d)(1)   Publication fee for early, voluntary, or normal 0.00   0.00   0.00"
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "multi_page_table-03",
+    "category": "multi_page_table",
+    "tags": ["no-header-on-page"],
+    "split": "dev",
+    "question": "What is the small entity fee for each reexamination independent claim above three and also above the count in the patent under reexamination?",
+    "scope": ["d1_fees"],
+    "expected": {
+      "kind": "value",
+      "value": "$240.00",
+      "aliases": ["240.00", "240", "$240"]
+    },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": { "kind": "pdf", "pageStart": 5, "pageEnd": 5 },
+        "quote": "1821/2821/3821   1.20(c)(3)   Each reexamination independent claim in 600.00   240.00   120.00"
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "multi_page_table-04",
+    "category": "multi_page_table",
+    "tags": ["no-header-on-page"],
+    "split": "dev",
+    "question": "How much does a micro entity pay for a request for supplemental examination of a patent?",
+    "scope": ["d1_fees"],
+    "expected": {
+      "kind": "value",
+      "value": "$993.00",
+      "aliases": ["993.00", "993", "$993"]
+    },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": { "kind": "pdf", "pageStart": 5, "pageEnd": 5 },
+        "quote": "1826/2826/3826   1.20(k)(1)   Request for supplemental examination   4,965.00   1,986.00   993.00"
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "multi_page_table-05",
+    "category": "multi_page_table",
+    "tags": ["no-header-on-page"],
+    "split": "dev",
+    "question": "What is the standard fee when a reexamination is ordered as a result of supplemental examination?",
+    "scope": ["d1_fees"],
+    "expected": {
+      "kind": "value",
+      "value": "$13,655.00",
+      "aliases": ["13655.00", "13,655", "13655"]
+    },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": { "kind": "pdf", "pageStart": 5, "pageEnd": 5 },
+        "quote": "1827/2827/3827   1.20(k)(2)   Reexamination ordered as a result of 13,655.00   5,462.00   2,731.00"
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "multi_page_table-06",
+    "category": "multi_page_table",
+    "tags": ["no-header-on-page"],
+    "split": "dev",
+    "question": "What is the small entity fee for a supplemental examination document size fee on a nonpatent document of 21 to 50 sheets?",
+    "scope": ["d1_fees"],
+    "expected": {
+      "kind": "value",
+      "value": "$78.00",
+      "aliases": ["78.00", "78", "$78"]
+    },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": { "kind": "pdf", "pageStart": 5, "pageEnd": 5 },
+        "quote": "1828/2828/3828   1.20(k)(3)(i)   Supplemental examination document size fee 195.00   78.00   39.00"
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "multi_page_table-07",
+    "category": "multi_page_table",
+    "tags": ["no-header-on-page"],
+    "split": "dev",
+    "question": "What fee is charged to make a settlement agreement available in a patent trial proceeding?",
+    "scope": ["d1_fees"],
+    "expected": {
+      "kind": "value",
+      "value": "$452.00",
+      "aliases": ["452.00", "452", "$452"]
+    },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": { "kind": "pdf", "pageStart": 6, "pageEnd": 6 },
+        "quote": "1411/2411/3411   42.15(d)   Request to make a settlement agreement 452.00   452.00   452.00"
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  }
+]

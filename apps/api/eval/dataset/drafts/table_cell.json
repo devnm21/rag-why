@@ -1,0 +1,231 @@
+[
+  {
+    "id": "table_cell-01",
+    "category": "table_cell",
+    "tags": [],
+    "split": "dev",
+    "question": "What is the micro entity fee for the basic design application filing fee?",
+    "scope": [
+      "d1_fees"
+    ],
+    "expected": {
+      "kind": "value",
+      "value": "$60.00",
+      "aliases": [
+        "60.00",
+        "60",
+        "$60"
+      ]
+    },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": {
+          "kind": "pdf",
+          "pageStart": 1,
+          "pageEnd": 1
+        },
+        "quote": "1012/2012/3012   1.16(b)   Basic filing fee - Design   300.00   120.00   60.00"
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "table_cell-02",
+    "category": "table_cell",
+    "tags": [],
+    "split": "dev",
+    "question": "How much does a small entity pay for the utility patent search fee?",
+    "scope": [
+      "d1_fees"
+    ],
+    "expected": {
+      "kind": "value",
+      "value": "$308.00",
+      "aliases": [
+        "308.00",
+        "308",
+        "$308"
+      ]
+    },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": {
+          "kind": "pdf",
+          "pageStart": 2,
+          "pageEnd": 2
+        },
+        "quote": "1111/2111/3111   1.16(k)   Utility search fee   770.00   308.00   154.00"
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "table_cell-03",
+    "category": "table_cell",
+    "tags": [],
+    "split": "dev",
+    "question": "What is the standard (undiscounted) fee to file a provisional patent application?",
+    "scope": [
+      "d1_fees"
+    ],
+    "expected": {
+      "kind": "value",
+      "value": "$325.00",
+      "aliases": [
+        "325.00",
+        "325",
+        "$325"
+      ]
+    },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": {
+          "kind": "pdf",
+          "pageStart": 1,
+          "pageEnd": 1
+        },
+        "quote": "1005/2005/3005   1.16(d)   Provisional application filing fee   325.00   130.00   65.00"
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "table_cell-04",
+    "category": "table_cell",
+    "tags": [],
+    "split": "dev",
+    "question": "For a multiple dependent claim, what fee applies to a micro entity?",
+    "scope": [
+      "d1_fees"
+    ],
+    "expected": {
+      "kind": "value",
+      "value": "$185.00",
+      "aliases": [
+        "185.00",
+        "185",
+        "$185"
+      ]
+    },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": {
+          "kind": "pdf",
+          "pageStart": 1,
+          "pageEnd": 1
+        },
+        "quote": "1203/2203/3203   1.16(j)   Multiple dependent claim   925.00   370.00   185.00"
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "table_cell-05",
+    "category": "table_cell",
+    "tags": [],
+    "split": "dev",
+    "question": "On what date did IndyMac Bank fail?",
+    "scope": [
+      "d3_data"
+    ],
+    "expected": {
+      "kind": "value",
+      "value": "7/11/2008",
+      "aliases": [
+        "07/11/2008",
+        "11 July 2008",
+        "July 11, 2008"
+      ]
+    },
+    "goldSpans": [
+      {
+        "doc": "d3_data",
+        "version": 1,
+        "location": {
+          "kind": "csv",
+          "rowStart": 6,
+          "rowEnd": 6
+        },
+        "quote": "29730,\"PASADENA, CA\",11976980.567,\"7/11/2008\",\"3560\",\"INDYMAC BANK F.S.B\",30698512,18941727,\"FAILURE\",\"DIF\""
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "table_cell-06",
+    "category": "table_cell",
+    "tags": [],
+    "split": "dev",
+    "question": "What were the total deposits at Douglass National Bank when it failed?",
+    "scope": [
+      "d3_data"
+    ],
+    "expected": {
+      "kind": "value",
+      "value": "50250",
+      "aliases": [
+        "50,250",
+        "50250.00"
+      ]
+    },
+    "goldSpans": [
+      {
+        "doc": "d3_data",
+        "version": 1,
+        "location": {
+          "kind": "csv",
+          "rowStart": 2,
+          "rowEnd": 2
+        },
+        "quote": "24660,\"KANSAS CITY, MO\",7157.136,\"1/25/2008\",\"3556\",\"DOUGLASS NATIONAL BANK\",52824,50250,\"FAILURE\",\"DIF\""
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "table_cell-07",
+    "category": "table_cell",
+    "tags": [],
+    "split": "dev",
+    "question": "What was the estimated cost to the deposit insurance fund for the failure of Washington Mutual Bank?",
+    "scope": [
+      "d3_data"
+    ],
+    "expected": {
+      "kind": "value",
+      "value": "0",
+      "aliases": [
+        "0.00",
+        "$0"
+      ]
+    },
+    "goldSpans": [
+      {
+        "doc": "d3_data",
+        "version": 1,
+        "location": {
+          "kind": "csv",
+          "rowStart": 14,
+          "rowEnd": 14
+        },
+        "quote": "32633,\"HENDERSON, NV\",0,\"9/25/2008\",\"3568\",\"WASHINGTON MUTUAL BANK\",307021614,188260793,\"FAILURE\",\"DIF\""
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  }
+]

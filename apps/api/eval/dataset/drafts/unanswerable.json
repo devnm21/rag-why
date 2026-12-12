@@ -1,0 +1,86 @@
+[
+  {
+    "id": "unanswerable-01",
+    "category": "unanswerable",
+    "tags": [],
+    "split": "dev",
+    "question": "What is the USPTO fee for a design patent appeal?",
+    "scope": ["d1_fees"],
+    "expected": { "kind": "abstain", "absentTerms": ["design patent appeal"] },
+    "goldSpans": [],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "unanswerable-02",
+    "category": "unanswerable",
+    "tags": [],
+    "split": "dev",
+    "question": "Who was the chief executive officer of Douglass National Bank when it failed in January 2008?",
+    "scope": ["d3_data"],
+    "expected": { "kind": "abstain", "absentTerms": ["chief executive officer"] },
+    "goldSpans": [],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "unanswerable-03",
+    "category": "unanswerable",
+    "tags": [],
+    "split": "dev",
+    "question": "What does RFC 6585 say about the 451 Unavailable For Legal Reasons status code?",
+    "scope": ["d4_rfc"],
+    "expected": { "kind": "abstain", "absentTerms": ["Unavailable For Legal Reasons"] },
+    "goldSpans": [],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "unanswerable-04",
+    "category": "unanswerable",
+    "tags": [],
+    "split": "dev",
+    "question": "How does the Kubernetes Pod lifecycle documentation describe CronJob scheduling behavior?",
+    "scope": ["d2_spec"],
+    "expected": { "kind": "abstain", "absentTerms": ["CronJob"] },
+    "goldSpans": [],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "unanswerable-05",
+    "category": "unanswerable",
+    "tags": [],
+    "split": "dev",
+    "question": "What was the stock ticker symbol for ANB Financial National Association before its 2008 failure?",
+    "scope": ["d3_data"],
+    "expected": { "kind": "abstain", "absentTerms": ["stock ticker"] },
+    "goldSpans": [],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "unanswerable-06",
+    "category": "unanswerable",
+    "tags": [],
+    "split": "dev",
+    "question": "What default backoffLimit does Kubernetes apply to a Job according to the pod lifecycle guide?",
+    "scope": ["d2_spec"],
+    "expected": { "kind": "abstain", "absentTerms": ["backoffLimit"] },
+    "goldSpans": [],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "unanswerable-07",
+    "category": "unanswerable",
+    "tags": [],
+    "split": "dev",
+    "question": "Does RFC 6585 define the 418 I'm a teapot response code?",
+    "scope": ["d4_rfc"],
+    "expected": { "kind": "abstain", "absentTerms": ["I'm a teapot"] },
+    "goldSpans": [],
+    "draftedBy": "composer-2.5",
+    "review": null
+  }
+]

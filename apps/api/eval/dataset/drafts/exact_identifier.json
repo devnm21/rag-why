@@ -1,0 +1,158 @@
+[
+  {
+    "id": "exact_identifier-01",
+    "category": "exact_identifier",
+    "tags": [],
+    "split": "dev",
+    "question": "Under the current USPTO schedule, what is the small-entity fee for fee code 1011/2011/3011 (utility basic filing)?",
+    "scope": ["d1_fees"],
+    "expected": {
+      "kind": "value",
+      "value": "$140.00",
+      "aliases": ["140.00", "140"]
+    },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": { "kind": "pdf", "pageStart": 1, "pageEnd": 1 },
+        "quote": "1011/2011/3011   1.16(a)   Basic filing fee - Utility (paper filing also 350.00   140.00   70.00"
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "exact_identifier-02",
+    "category": "exact_identifier",
+    "tags": [],
+    "split": "dev",
+    "question": "What small-entity basic utility filing fee applies to USPTO fee code 4011 for electronic filings?",
+    "scope": ["d1_fees"],
+    "expected": {
+      "kind": "value",
+      "value": "$70.00",
+      "aliases": ["70.00", "70"]
+    },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": { "kind": "pdf", "pageStart": 1, "pageEnd": 1 },
+        "quote": "4011†   1.16(a)   Basic filing fee - Utility (electronic filing for n/a   70.00   n/a"
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "exact_identifier-03",
+    "category": "exact_identifier",
+    "tags": [],
+    "split": "dev",
+    "question": "Which bank in the FDIC failure list has CERT number 24660?",
+    "scope": ["d3_data"],
+    "expected": {
+      "kind": "text",
+      "reference": "DOUGLASS NATIONAL BANK"
+    },
+    "goldSpans": [
+      {
+        "doc": "d3_data",
+        "version": 1,
+        "location": { "kind": "csv", "rowStart": 2, "rowEnd": 2 },
+        "quote": "24660,\"KANSAS CITY, MO\",7157.136,\"1/25/2008\",\"3556\",\"DOUGLASS NATIONAL BANK\",52824,50250,\"FAILURE\",\"DIF\""
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "exact_identifier-04",
+    "category": "exact_identifier",
+    "tags": [],
+    "split": "dev",
+    "question": "What is the institution name for FDIC CERT 57961?",
+    "scope": ["d3_data"],
+    "expected": {
+      "kind": "text",
+      "reference": "FIRST HERITAGE BANK N.A."
+    },
+    "goldSpans": [
+      {
+        "doc": "d3_data",
+        "version": 1,
+        "location": { "kind": "csv", "rowStart": 8, "rowEnd": 8 },
+        "quote": "57961,\"NEWPORT BEACH, CA\",92139.375,\"7/25/2008\",\"3562\",\"FIRST HERITAGE BANK N.A.\",255376,234812,\"FAILURE\",\"DIF\""
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "exact_identifier-05",
+    "category": "exact_identifier",
+    "tags": [],
+    "split": "dev",
+    "question": "In RFC 6585, what does HTTP status code 428 indicate?",
+    "scope": ["d4_rfc"],
+    "expected": {
+      "kind": "text",
+      "reference": "The origin server requires the request to be conditional."
+    },
+    "goldSpans": [
+      {
+        "doc": "d4_rfc",
+        "version": 1,
+        "location": { "kind": "text", "lineStart": 97, "lineEnd": 98 },
+        "quote": "   The 428 status code indicates that the origin server requires the\n   request to be conditional."
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "exact_identifier-06",
+    "category": "exact_identifier",
+    "tags": [],
+    "split": "dev",
+    "question": "What problem does HTTP status 431 describe in RFC 6585?",
+    "scope": ["d4_rfc"],
+    "expected": {
+      "kind": "text",
+      "reference": "The server is unwilling to process the request because its header fields are too large."
+    },
+    "goldSpans": [
+      {
+        "doc": "d4_rfc",
+        "version": 1,
+        "location": { "kind": "text", "lineStart": 177, "lineEnd": 178 },
+        "quote": "   The 431 status code indicates that the server is unwilling to process\n   the request because its header fields are too large.  The request MAY"
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "exact_identifier-07",
+    "category": "exact_identifier",
+    "tags": [],
+    "split": "dev",
+    "question": "Which values are valid for a Pod's `restartPolicy` field in Kubernetes?",
+    "scope": ["d2_spec"],
+    "expected": {
+      "kind": "text",
+      "reference": "Always, OnFailure, and Never (default Always)."
+    },
+    "goldSpans": [
+      {
+        "doc": "d2_spec",
+        "version": 1,
+        "location": { "kind": "markdown", "lineStart": 270, "lineEnd": 271 },
+        "quote": "The `spec` of a Pod has a `restartPolicy` field with possible values Always, OnFailure,\nand Never. The default value is Always."
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  }
+]

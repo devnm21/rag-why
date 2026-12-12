@@ -1,0 +1,191 @@
+[
+  {
+    "id": "version_currency-01",
+    "category": "version_currency",
+    "tags": [],
+    "split": "dev",
+    "question": "What is the standard USPTO fee for a paper-filed utility patent basic filing fee?",
+    "scope": ["d1_fees"],
+    "expected": { "kind": "value", "value": "$350.00", "aliases": ["350.00", "350", "$350"] },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": { "kind": "pdf", "pageStart": 1, "pageEnd": 1 },
+        "quote": "1011/2011/3011   1.16(a)   Basic filing fee - Utility (paper filing also 350.00   140.00   70.00"
+      }
+    ],
+    "forbiddenSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 1,
+        "location": { "kind": "pdf", "pageStart": 1, "pageEnd": 1 },
+        "quote": "1011/2011/3011   1.16(a)   Basic filing fee - Utility (paper filing also requires 320.00   128.00   64.00"
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "version_currency-02",
+    "category": "version_currency",
+    "tags": [],
+    "split": "dev",
+    "question": "How much is the regular Fee column charge for each utility patent claim beyond twenty?",
+    "scope": ["d1_fees"],
+    "expected": { "kind": "value", "value": "$200.00", "aliases": ["200.00", "200", "$200"] },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": { "kind": "pdf", "pageStart": 1, "pageEnd": 1 },
+        "quote": "1202/2202/3202   1.16(i)   Each claim in excess of 20   200.00   80.00   40.00"
+      }
+    ],
+    "forbiddenSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 1,
+        "location": { "kind": "pdf", "pageStart": 1, "pageEnd": 1 },
+        "quote": "1202/2202/3202   1.16(i)   Each claim in excess of 20   100.00   40.00   20.00"
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "version_currency-03",
+    "category": "version_currency",
+    "tags": [],
+    "split": "dev",
+    "question": "What micro entity fee applies to a multiple dependent claim on a utility application?",
+    "scope": ["d1_fees"],
+    "expected": { "kind": "value", "value": "$185.00", "aliases": ["185.00", "185", "$185"] },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": { "kind": "pdf", "pageStart": 1, "pageEnd": 1 },
+        "quote": "1203/2203/3203   1.16(j)   Multiple dependent claim   925.00   370.00   185.00"
+      }
+    ],
+    "forbiddenSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 1,
+        "location": { "kind": "pdf", "pageStart": 1, "pageEnd": 1 },
+        "quote": "1203/2203/3203   1.16(j)   Multiple dependent claim   860.00   344.00   172.00"
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "version_currency-04",
+    "category": "version_currency",
+    "tags": [],
+    "split": "dev",
+    "question": "For a design patent application, what is the small entity basic filing fee?",
+    "scope": ["d1_fees"],
+    "expected": { "kind": "value", "value": "$120.00", "aliases": ["120.00", "120", "$120"] },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": { "kind": "pdf", "pageStart": 1, "pageEnd": 1 },
+        "quote": "1012/2012/3012   1.16(b)   Basic filing fee - Design   300.00   120.00   60.00"
+      }
+    ],
+    "forbiddenSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 1,
+        "location": { "kind": "pdf", "pageStart": 1, "pageEnd": 1 },
+        "quote": "1012/2012/3012   1.16(b)   Basic filing fee - Design   220.00   88.00   44.00"
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "version_currency-05",
+    "category": "version_currency",
+    "tags": [],
+    "split": "dev",
+    "question": "What is the full (non-discounted) utility patent search fee right now?",
+    "scope": ["d1_fees"],
+    "expected": { "kind": "value", "value": "$770.00", "aliases": ["770.00", "770", "$770"] },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": { "kind": "pdf", "pageStart": 2, "pageEnd": 2 },
+        "quote": "1111/2111/3111   1.16(k)   Utility search fee   770.00   308.00   154.00"
+      }
+    ],
+    "forbiddenSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 1,
+        "location": { "kind": "pdf", "pageStart": 2, "pageEnd": 2 },
+        "quote": "1111/2111/3111   1.16(k)   Utility search fee   700.00   280.00   140.00"
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "version_currency-06",
+    "category": "version_currency",
+    "tags": [],
+    "split": "dev",
+    "question": "How much does a small entity pay for the utility patent examination fee?",
+    "scope": ["d1_fees"],
+    "expected": { "kind": "value", "value": "$352.00", "aliases": ["352.00", "352", "$352"] },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": { "kind": "pdf", "pageStart": 2, "pageEnd": 2 },
+        "quote": "1311/2311/3311   1.16(o)   Utility examination fee   880.00   352.00   176.00"
+      }
+    ],
+    "forbiddenSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 1,
+        "location": { "kind": "pdf", "pageStart": 2, "pageEnd": 2 },
+        "quote": "1311/2311/3311   1.16(o)   Utility examination fee   800.00   320.00   160.00"
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "version_currency-07",
+    "category": "version_currency",
+    "tags": [],
+    "split": "dev",
+    "question": "What is the micro entity design patent issue fee?",
+    "scope": ["d1_fees"],
+    "expected": { "kind": "value", "value": "$260.00", "aliases": ["260.00", "260", "$260"] },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": { "kind": "pdf", "pageStart": 2, "pageEnd": 2 },
+        "quote": "1502/2502/3502   1.18(b)(1)   Design issue fee   1,300.00   520.00   260.00"
+      }
+    ],
+    "forbiddenSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 1,
+        "location": { "kind": "pdf", "pageStart": 2, "pageEnd": 2 },
+        "quote": "1502/2502/3502   1.18(b)(1)   Design issue fee   740.00   296.00   148.00"
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  }
+]

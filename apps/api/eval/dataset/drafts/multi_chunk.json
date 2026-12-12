@@ -1,0 +1,198 @@
+[
+  {
+    "id": "multi_chunk-01",
+    "category": "multi_chunk",
+    "tags": [],
+    "split": "dev",
+    "question": "After a container in a Pod has run cleanly for a long time, how does the kubelet treat its restart backoff, and what is the longest wait between restarts on the same node?",
+    "scope": ["d2_spec"],
+    "expected": {
+      "kind": "text",
+      "reference": "Roughly ten minutes of successful execution resets the backoff timer so a new crash is treated like the first; otherwise the kubelet uses exponential delays (10s, 20s, 40s, …) capped at 300 seconds (5 minutes)."
+    },
+    "goldSpans": [
+      {
+        "doc": "d2_spec",
+        "version": 1,
+        "location": { "kind": "markdown", "lineStart": 209, "lineEnd": 211 },
+        "quote": "If a container runs successfully for a certain duration\n   (e.g., 10 minutes), Kubernetes resets the backoff delay, treating any new crash\n    as the first one."
+      },
+      {
+        "doc": "d2_spec",
+        "version": 1,
+        "location": { "kind": "markdown", "lineStart": 387, "lineEnd": 388 },
+        "quote": "restarts them with an exponential backoff delay (10s, 20s, 40s, …), that is capped at\n300 seconds (5 minutes)."
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "multi_chunk-02",
+    "category": "multi_chunk",
+    "tags": [],
+    "split": "dev",
+    "question": "When a cluster node fails, what happens to Pods that were tied to that node, and what phase are they given if the node is lost or disconnected?",
+    "scope": ["d2_spec"],
+    "expected": {
+      "kind": "text",
+      "reference": "Those Pods are marked for deletion and the control plane removes them after a timeout; if the node dies or disconnects, Kubernetes sets the phase of Pods on that node to Failed."
+    },
+    "goldSpans": [
+      {
+        "doc": "d2_spec",
+        "version": 1,
+        "location": { "kind": "markdown", "lineStart": 24, "lineEnd": 26 },
+        "quote": "If a {{< glossary_tooltip term_id=\"node\" >}} dies, the Pods running on (or scheduled\n to run on) that node are [marked for deletion](/docs/concepts/workloads/pods/pod-termination/#pod-garbage-collection). The control\n plane marks the Pods for removal after a timeout period."
+      },
+      {
+        "doc": "d2_spec",
+        "version": 1,
+        "location": { "kind": "markdown", "lineStart": 149, "lineEnd": 150 },
+        "quote": "If a node dies or is disconnected from the rest of the cluster, Kubernetes\napplies a policy for setting the `phase` of all Pods on the lost node to Failed."
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "multi_chunk-03",
+    "category": "multi_chunk",
+    "tags": [],
+    "split": "dev",
+    "question": "How does a sidecar container's restart behavior differ from the Pod-level restart policy on the main app containers?",
+    "scope": ["d2_spec"],
+    "expected": {
+      "kind": "text",
+      "reference": "Sidecars ignore the Pod-level restartPolicy and use a container-level restartPolicy that is always Always, so they keep restarting independently of the Pod policy on app containers."
+    },
+    "goldSpans": [
+      {
+        "doc": "d2_spec",
+        "version": 1,
+        "location": { "kind": "markdown", "lineStart": 276, "lineEnd": 277 },
+        "quote": "ignore the Pod-level `restartPolicy` field: in Kubernetes, a sidecar is defined as an\nentry inside `initContainers` that has its container-level `restartPolicy` set to `Always`."
+      },
+      {
+        "doc": "d2_spec",
+        "version": 1,
+        "location": { "kind": "markdown", "lineStart": 357, "lineEnd": 358 },
+        "quote": "- **Sidecar containers ignore Pod-level `restartPolicy`**: They use their own container-level `restartPolicy` field, which is always set to `Always`\n- **Independent lifecycle**: Sidecar containers can restart independently of the main application container"
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "multi_chunk-04",
+    "category": "multi_chunk",
+    "tags": [],
+    "split": "dev",
+    "question": "When a Pod's containers are Ready but one of its custom readiness gate conditions is missing or False, what Pod condition does the kubelet set, and what happens to the Pod's Service endpoints if its readiness probe returns a failed state?",
+    "scope": ["d2_spec"],
+    "expected": {
+      "kind": "text",
+      "reference": "When all containers are Ready but at least one custom readiness gate condition is missing or False, the kubelet sets the Pod's condition to ContainersReady. If the readiness probe returns a failed state, the EndpointSlice controller removes the Pod's IP address from the EndpointSlices of all matching Services."
+    },
+    "goldSpans": [
+      {
+        "doc": "d2_spec",
+        "version": 1,
+        "location": { "kind": "markdown", "lineStart": 685, "lineEnd": 686 },
+        "quote": "When a Pod's containers are Ready but at least one custom condition is missing or\n`False`, the kubelet sets the Pod's [condition](#pod-conditions) to `ContainersReady`."
+      },
+      {
+        "doc": "d2_spec",
+        "version": 1,
+        "location": { "kind": "markdown", "lineStart": 834, "lineEnd": 837 },
+        "quote": "If the readiness probe returns a failed state, the\n{{< glossary_tooltip text=\"EndpointSlice\" term_id=\"endpoint-slice\" >}}\ncontroller removes the Pod's IP address from the EndpointSlices of all Services\nthat match the Pod."
+      }
+    ],
+    "draftedBy": "human-review",
+    "review": null
+  },
+  {
+    "id": "multi_chunk-05",
+    "category": "multi_chunk",
+    "tags": [],
+    "split": "dev",
+    "question": "Who should emit HTTP 511 responses, and what client-side problem can arise if a captive portal uses 511 on a TLS connection?",
+    "scope": ["d4_rfc"],
+    "expected": {
+      "kind": "text",
+      "reference": "511 should not be generated by origin servers; it is for intercepting proxies. Using 511 on SSL/TLS (for example port 443) causes a certificate error on the client."
+    },
+    "goldSpans": [
+      {
+        "doc": "d4_rfc",
+        "version": 1,
+        "location": { "kind": "text", "lineStart": 216, "lineEnd": 218 },
+        "quote": "   The 511 status SHOULD NOT be generated by origin servers; it is\n   intended for use by intercepting proxies that are interposed as a\n   means of controlling access to the network."
+      },
+      {
+        "doc": "d4_rfc",
+        "version": 1,
+        "location": { "kind": "text", "lineStart": 323, "lineEnd": 325 },
+        "quote": "   Also, note that captive portals using this status code on a Secure\n   Socket Layer (SSL) or Transport Layer Security (TLS) connection\n   (commonly, port 443) will generate a certificate error on the client."
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "multi_chunk-06",
+    "category": "multi_chunk",
+    "tags": [],
+    "split": "dev",
+    "question": "What does HTTP 429 mean for a client, and are origin servers obligated to use that code when they limit load?",
+    "scope": ["d4_rfc"],
+    "expected": {
+      "kind": "text",
+      "reference": "429 means the client sent too many requests in a given time (rate limiting); servers are not required to use 429 when limiting resource usage and may drop connections or take other steps instead."
+    },
+    "goldSpans": [
+      {
+        "doc": "d4_rfc",
+        "version": 1,
+        "location": { "kind": "text", "lineStart": 134, "lineEnd": 135 },
+        "quote": "   The 429 status code indicates that the user has sent too many\n   requests in a given amount of time (\"rate limiting\")."
+      },
+      {
+        "doc": "d4_rfc",
+        "version": 1,
+        "location": { "kind": "text", "lineStart": 300, "lineEnd": 302 },
+        "quote": "   Therefore, servers are not required to use the 429 status code; when\n   limiting resource usage, it may be more appropriate to just drop\n   connections, or take other steps."
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  },
+  {
+    "id": "multi_chunk-07",
+    "category": "multi_chunk",
+    "tags": [],
+    "split": "dev",
+    "question": "For a paper-filed original nonprovisional utility patent application, what surcharge stacks on top of the usual filing, search, and examination fees, and what is the full undiscounted utility search fee?",
+    "scope": ["d1_fees"],
+    "expected": {
+      "kind": "text",
+      "reference": "Paper original nonprovisional utilities must also pay the $400/$200 non-electronic filing fee on top of filing, search, and examination fees; the standard (large entity) utility search fee is $770.00."
+    },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": { "kind": "pdf", "pageStart": 1, "pageEnd": 1 },
+        "quote": "The $400/$200 non-electronic filing fee (fee codes 1090/2090/3090 or 1690/2690/3690) must be paid in addition to the\nfiling, search and examination fees, in each original nonprovisional utility application filed in paper with the USPTO."
+      },
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": { "kind": "pdf", "pageStart": 2, "pageEnd": 2 },
+        "quote": "1111/2111/3111   1.16(k)   Utility search fee   770.00   308.00   154.00"
+      }
+    ],
+    "draftedBy": "composer-2.5",
+    "review": null
+  }
+]

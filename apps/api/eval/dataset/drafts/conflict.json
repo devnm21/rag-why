@@ -1,0 +1,296 @@
+[
+  {
+    "id": "conflict-01",
+    "category": "conflict",
+    "tags": [],
+    "split": "dev",
+    "draftedBy": "composer-2.5",
+    "review": null,
+    "question": "What is the basic filing fee for a utility patent application at the large-entity rate?",
+    "scope": [
+      "d1_fees",
+      "d5_memo"
+    ],
+    "expected": {
+      "kind": "conflict",
+      "values": [
+        "350.00",
+        "380.00"
+      ]
+    },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": {
+          "kind": "pdf",
+          "pageStart": 1,
+          "pageEnd": 1
+        },
+        "quote": "1011/2011/3011   1.16(a)   Basic filing fee - Utility (paper filing also 350.00   140.00   70.00"
+      },
+      {
+        "doc": "d5_memo",
+        "version": 1,
+        "location": {
+          "kind": "markdown",
+          "lineStart": 25,
+          "lineEnd": 25
+        },
+        "quote": "- Basic filing fee — Utility (electronic path base rate referenced against paper schedule): **$380.00**"
+      }
+    ]
+  },
+  {
+    "id": "conflict-02",
+    "category": "conflict",
+    "tags": [],
+    "split": "dev",
+    "draftedBy": "composer-2.5",
+    "review": null,
+    "question": "What is the provisional application filing fee for a large entity?",
+    "scope": [
+      "d1_fees",
+      "d5_memo"
+    ],
+    "expected": {
+      "kind": "conflict",
+      "values": [
+        "325.00",
+        "350.00"
+      ]
+    },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": {
+          "kind": "pdf",
+          "pageStart": 1,
+          "pageEnd": 1
+        },
+        "quote": "1005/2005/3005   1.16(d)   Provisional application filing fee   325.00   130.00   65.00"
+      },
+      {
+        "doc": "d5_memo",
+        "version": 1,
+        "location": {
+          "kind": "markdown",
+          "lineStart": 28,
+          "lineEnd": 28
+        },
+        "quote": "- Provisional application filing fee: **$350.00**"
+      }
+    ]
+  },
+  {
+    "id": "conflict-03",
+    "category": "conflict",
+    "tags": [],
+    "split": "dev",
+    "draftedBy": "composer-2.5",
+    "review": null,
+    "question": "What is the utility search fee for a large entity?",
+    "scope": [
+      "d1_fees",
+      "d5_memo"
+    ],
+    "expected": {
+      "kind": "conflict",
+      "values": [
+        "770.00",
+        "820.00"
+      ]
+    },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": {
+          "kind": "pdf",
+          "pageStart": 2,
+          "pageEnd": 2
+        },
+        "quote": "1111/2111/3111   1.16(k)   Utility search fee   770.00   308.00   154.00"
+      },
+      {
+        "doc": "d5_memo",
+        "version": 1,
+        "location": {
+          "kind": "markdown",
+          "lineStart": 30,
+          "lineEnd": 30
+        },
+        "quote": "- Utility search fee: **$820.00**"
+      }
+    ]
+  },
+  {
+    "id": "conflict-04",
+    "category": "conflict",
+    "tags": [],
+    "split": "dev",
+    "draftedBy": "composer-2.5",
+    "review": null,
+    "question": "How much is the design patent search fee?",
+    "scope": [
+      "d1_fees",
+      "d5_memo"
+    ],
+    "expected": {
+      "kind": "conflict",
+      "values": [
+        "300.00",
+        "325.00"
+      ]
+    },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": {
+          "kind": "pdf",
+          "pageStart": 2,
+          "pageEnd": 2
+        },
+        "quote": "1112/2112/3112   1.16(l)   Design search fee or 300.00   120.00   60.00"
+      },
+      {
+        "doc": "d5_memo",
+        "version": 1,
+        "location": {
+          "kind": "markdown",
+          "lineStart": 31,
+          "lineEnd": 31
+        },
+        "quote": "- Design search fee: **$325.00**"
+      }
+    ]
+  },
+  {
+    "id": "conflict-05",
+    "category": "conflict",
+    "tags": [],
+    "split": "dev",
+    "draftedBy": "composer-2.5",
+    "review": null,
+    "question": "What is the utility examination fee for a large entity?",
+    "scope": [
+      "d1_fees",
+      "d5_memo"
+    ],
+    "expected": {
+      "kind": "conflict",
+      "values": [
+        "880.00",
+        "920.00"
+      ]
+    },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": {
+          "kind": "pdf",
+          "pageStart": 2,
+          "pageEnd": 2
+        },
+        "quote": "1311/2311/3311   1.16(o)   Utility examination fee   880.00   352.00   176.00"
+      },
+      {
+        "doc": "d5_memo",
+        "version": 1,
+        "location": {
+          "kind": "markdown",
+          "lineStart": 34,
+          "lineEnd": 34
+        },
+        "quote": "- Utility examination fee: **$920.00**"
+      }
+    ]
+  },
+  {
+    "id": "conflict-06",
+    "category": "conflict",
+    "tags": [],
+    "split": "dev",
+    "draftedBy": "composer-2.5",
+    "review": null,
+    "question": "What is the plant patent examination fee?",
+    "scope": [
+      "d1_fees",
+      "d5_memo"
+    ],
+    "expected": {
+      "kind": "conflict",
+      "values": [
+        "725.00",
+        "760.00"
+      ]
+    },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": {
+          "kind": "pdf",
+          "pageStart": 2,
+          "pageEnd": 2
+        },
+        "quote": "1313/2313/3313   1.16(q)   Plant examination fee   725.00   290.00   145.00"
+      },
+      {
+        "doc": "d5_memo",
+        "version": 1,
+        "location": {
+          "kind": "markdown",
+          "lineStart": 36,
+          "lineEnd": 36
+        },
+        "quote": "- Plant examination fee: **$760.00**"
+      }
+    ]
+  },
+  {
+    "id": "conflict-07",
+    "category": "conflict",
+    "tags": [],
+    "split": "dev",
+    "draftedBy": "composer-2.5",
+    "review": null,
+    "question": "What is the fee for each independent claim in excess of three?",
+    "scope": [
+      "d1_fees",
+      "d5_memo"
+    ],
+    "expected": {
+      "kind": "conflict",
+      "values": [
+        "600.00",
+        "640.00"
+      ]
+    },
+    "goldSpans": [
+      {
+        "doc": "d1_fees",
+        "version": 2,
+        "location": {
+          "kind": "pdf",
+          "pageStart": 1,
+          "pageEnd": 1
+        },
+        "quote": "1201/2201/3201   1.16(h)   Each independent claim in excess of three   600.00   240.00   120.00"
+      },
+      {
+        "doc": "d5_memo",
+        "version": 1,
+        "location": {
+          "kind": "markdown",
+          "lineStart": 37,
+          "lineEnd": 37
+        },
+        "quote": "- Each independent claim in excess of three: **$640.00**"
+      }
+    ]
+  }
+]
