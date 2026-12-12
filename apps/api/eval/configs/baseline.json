@@ -1,0 +1,6 @@
+{
+  "name": "baseline",
+  "description": "Current production defaults: 600/800 token chunks, hybrid retrieval, listwise rerank over the 50-candidate pool",
+  "chunking": { "targetTokens": 600, "maxTokens": 800 },
+  "rerank": true
+}

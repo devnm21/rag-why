@@ -12,7 +12,8 @@
     "typecheck": "pnpm --filter @rag/shared build && pnpm -r typecheck",
     "test": "pnpm --filter @rag/shared build && pnpm -r test",
     "db:migrate": "pnpm --filter @rag/api db:migrate",
-    "eval": "pnpm --filter @rag/shared build && pnpm --filter @rag/api eval"
+    "eval": "pnpm --filter @rag/shared build && pnpm --filter @rag/api eval",
+    "eval:live": "pnpm --filter @rag/shared build && pnpm --filter @rag/api eval:live"
   },
   "devDependencies": {
     "@types/node": "^22.13.4",
