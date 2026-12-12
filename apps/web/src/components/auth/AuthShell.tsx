@@ -20,22 +20,11 @@ export function AuthShell({ children }: AuthShellProps) {
             Answers with citations.
           </p>
           <p className="auth-editorial-support">
-            Ask a question of your documents and see the exact sentence behind
-            every claim.
+            Ask about a document and see the passage behind the answer.
           </p>
           <figure className="auth-demo">
+            <figcaption className="auth-demo-example">Example</figcaption>
             <div className="auth-demo-card">
-              <div className="auth-demo-head">
-                <span className="auth-demo-example">Example</span>
-                <span className="auth-demo-file">
-                  <FileText
-                    className="auth-demo-file-icon"
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                  />
-                  expense-policy.pdf · v2
-                </span>
-              </div>
               <p className="auth-demo-question">
                 How long do I have to submit an expense?
               </p>
@@ -60,6 +49,7 @@ export function AuthShell({ children }: AuthShellProps) {
                 </p>
                 <footer className="auth-demo-source-meta">
                   <span className="auth-demo-chip">
+                    <FileText className="auth-demo-file-icon" strokeWidth={1.75} aria-hidden="true" />
                     expense-policy.pdf · v2
                   </span>
                   <span className="auth-demo-chip auth-demo-chip--page">
