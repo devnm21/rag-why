@@ -2,6 +2,10 @@ import { AppHttpError } from "../http/errors.js";
 
 const ALLOWED_EXTENSIONS = new Set(["pdf", "md", "txt", "csv"]);
 
+const COPY_PARENS_SUFFIX = /(?:\s*\(\d+\))+$/;
+const VERSION_SUFFIX =
+  /_(?:v\d+(?:_\d+)*|ver_?\d+|version_?\d+|rev_?\d+|final|updated|revised|copy)$/i;
+
 export function extensionFromFilename(filename: string): string | null {
   const base = basename(filename);
   const dot = base.lastIndexOf(".");
@@ -29,9 +33,19 @@ export function normalizeFilenameStem(filename: string): string {
       stem = stem.slice(0, dot);
     }
   }
-  stem = stem.normalize("NFKC").toLowerCase();
-  stem = stem.replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
-  stem = stem.replace(/_v\d+$/i, "").replace(/^_+|_+$/g, "");
+  stem = stem.normalize("NFKC").trim();
+  const withoutParens = stem.replace(COPY_PARENS_SUFFIX, "").trim();
+  if (withoutParens.length > 0) {
+    stem = withoutParens;
+  }
+  stem = stem.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  while (VERSION_SUFFIX.test(stem)) {
+    const candidate = stem.replace(VERSION_SUFFIX, "").replace(/^_+|_+$/g, "");
+    if (!candidate) {
+      break;
+    }
+    stem = candidate;
+  }
   if (!stem) {
     throw new AppHttpError(422, "INVALID_FILENAME", "Filename is not usable after normalization");
   }
@@ -49,7 +63,8 @@ export function suggestedTitle(filename: string): string {
     }
   }
   stem = stem
-    .replace(/(?:_|\s|-)v\d+$/i, "")
+    .replace(COPY_PARENS_SUFFIX, "")
+    .replace(/(?:_|\s|-)(?:v\d+(?:\.\d+)*|ver\s*\d+|version\s*\d+|final|updated|revised)$/i, "")
     .replace(/\s+/g, " ")
     .trim();
   return stem || base;

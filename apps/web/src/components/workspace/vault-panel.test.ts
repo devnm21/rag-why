@@ -78,6 +78,7 @@ describe("vault document rows", () => {
     expect(panel).not.toContain("onInspectDocument");
     expect(panel).not.toContain("ws-doc-row--inspected");
     expect(panel).toContain("Inspect brief");
+    expect(panel).toContain("Replace");
     expect(panel).toContain("Delete");
     expect(css).not.toContain(".ws-doc-row--inspected");
   });

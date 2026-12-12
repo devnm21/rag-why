@@ -26,6 +26,7 @@ type VaultPanelProps = {
   onSearchChange: (query: string) => void;
   onInspectBrief: (documentId: string, invoker: HTMLElement) => void;
   onChooseFiles: () => void;
+  onReplaceDocument: (documentId: string) => void;
   onRetryDocument: (document: WorkspaceDocument) => void;
   onDeleteRequest: (document: WorkspaceDocument, invoker: HTMLElement) => void;
   conversations: readonly ConversationSummary[];
@@ -63,6 +64,7 @@ export function VaultPanel({
   onSearchChange,
   onInspectBrief,
   onChooseFiles,
+  onReplaceDocument,
   onRetryDocument,
   onDeleteRequest,
   conversations,
@@ -199,6 +201,15 @@ export function VaultPanel({
                       onClick={(event) => onInspectBrief(document.id, event.currentTarget)}
                     >
                       Inspect brief
+                    </button>
+                  ) : null}
+                  {document.lifecycle === "ready" && document.updateState !== "preparing" ? (
+                    <button
+                      type="button"
+                      className="ws-button-secondary"
+                      onClick={() => onReplaceDocument(document.id)}
+                    >
+                      Replace
                     </button>
                   ) : null}
                   {document.retryable ? (

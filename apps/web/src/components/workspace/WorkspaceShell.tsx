@@ -84,8 +84,11 @@ export function WorkspaceShell({ email, initialTheme, initialConversationId }: W
     actionError,
     uploadItems,
     fileInputRef,
+    replaceInputRef,
     chooseFiles,
+    chooseReplacementFile,
     handleFilesSelected,
+    handleReplacementFileSelected,
     handleResolveChoice,
     handleRetryDocument,
     deleteTarget,
@@ -98,6 +101,15 @@ export function WorkspaceShell({ email, initialTheme, initialConversationId }: W
     onDocumentDeleted: (documentId) => {
       chat.tombstoneDocument(documentId);
       void chat.reconcileConversation();
+    },
+    onUploadAttention: () => {
+      dispatch({ type: "center-scroll-saved", scrollTop: 0 });
+      if (state.openSurface === "vault") {
+        dispatch({ type: "close-surface" });
+      }
+      if (centerScrollRef.current) {
+        centerScrollRef.current.scrollTop = 0;
+      }
     },
   });
 
@@ -284,6 +296,7 @@ export function WorkspaceShell({ email, initialTheme, initialConversationId }: W
       onSearchChange={(query) => dispatch({ type: "search-changed", query })}
       onInspectBrief={handleInspectBrief}
       onChooseFiles={chooseFiles}
+      onReplaceDocument={chooseReplacementFile}
       onRetryDocument={(document) => void handleRetryDocument(document)}
       onDeleteRequest={handleDeleteRequest}
       conversations={conversationList.conversations}
@@ -315,6 +328,17 @@ export function WorkspaceShell({ email, initialTheme, initialConversationId }: W
         aria-label="Choose document files"
         onChange={(event) => {
           handleFilesSelected(event.target.files);
+          event.target.value = "";
+        }}
+      />
+      <input
+        ref={replaceInputRef}
+        type="file"
+        accept=".pdf,.md,.txt,.csv,application/pdf,text/markdown,text/plain,text/csv"
+        className="ws-file-input"
+        aria-label="Choose replacement document file"
+        onChange={(event) => {
+          handleReplacementFileSelected(event.target.files);
           event.target.value = "";
         }}
       />

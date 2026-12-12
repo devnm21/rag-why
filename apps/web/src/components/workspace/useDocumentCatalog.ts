@@ -60,8 +60,11 @@ export type DocumentCatalog = {
   actionError: string | null;
   uploadItems: readonly UploadItem[];
   fileInputRef: React.RefObject<HTMLInputElement | null>;
+  replaceInputRef: React.RefObject<HTMLInputElement | null>;
   chooseFiles: () => void;
+  chooseReplacementFile: (documentId: string) => void;
   handleFilesSelected: (fileList: FileList | null) => void;
+  handleReplacementFileSelected: (fileList: FileList | null) => void;
   handleResolveChoice: (item: UploadItem, choice: PreflightChoice) => void;
   handleRetryDocument: (document: WorkspaceDocument) => Promise<void>;
   deleteTarget: WorkspaceDocument | null;
@@ -74,7 +77,10 @@ export type DocumentCatalog = {
 
 export function useDocumentCatalog(
   dispatch: React.Dispatch<WorkspaceAction>,
-  options?: { onDocumentDeleted?: (documentId: string) => void },
+  options?: {
+    onDocumentDeleted?: (documentId: string) => void;
+    onUploadAttention?: () => void;
+  },
 ): DocumentCatalog {
   const router = useRouter();
   const [documents, setDocuments] = useState<readonly DocumentSummary[]>([]);
@@ -88,8 +94,12 @@ export function useDocumentCatalog(
 
   const onDocumentDeletedRef = useRef(options?.onDocumentDeleted);
   onDocumentDeletedRef.current = options?.onDocumentDeleted;
+  const onUploadAttentionRef = useRef(options?.onUploadAttention);
+  onUploadAttentionRef.current = options?.onUploadAttention;
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const replaceInputRef = useRef<HTMLInputElement | null>(null);
+  const replaceTargetIdRef = useRef<string | null>(null);
   const documentsRef = useRef<readonly DocumentSummary[]>([]);
   const tombstonesRef = useRef<Set<string>>(new Set());
   const pollSeqRef = useRef(0);
@@ -369,7 +379,21 @@ export function useDocumentCatalog(
     }
     const items = Array.from(fileList).map(newUploadItem);
     setUploadItems((previous) => [...previous, ...items]);
+    onUploadAttentionRef.current?.();
     void processBatch(items);
+  }
+
+  function handleReplacementFileSelected(fileList: FileList | null) {
+    const targetDocumentId = replaceTargetIdRef.current;
+    replaceTargetIdRef.current = null;
+    const file = fileList?.[0];
+    if (!targetDocumentId || !file) {
+      return;
+    }
+    const item = { ...newUploadItem(file), stage: "storing" as const };
+    setUploadItems((previous) => [...previous, item]);
+    onUploadAttentionRef.current?.();
+    void storeAsUpdate(item, targetDocumentId);
   }
 
   function handleResolveChoice(item: UploadItem, choice: PreflightChoice) {
@@ -406,6 +430,11 @@ export function useDocumentCatalog(
     fileInputRef.current?.click();
   }
 
+  function chooseReplacementFile(documentId: string) {
+    replaceTargetIdRef.current = documentId;
+    replaceInputRef.current?.click();
+  }
+
   return {
     workspaceDocuments,
     catalogState,
@@ -414,8 +443,11 @@ export function useDocumentCatalog(
     actionError,
     uploadItems,
     fileInputRef,
+    replaceInputRef,
     chooseFiles,
+    chooseReplacementFile,
     handleFilesSelected,
+    handleReplacementFileSelected,
     handleResolveChoice,
     handleRetryDocument,
     deleteTarget,

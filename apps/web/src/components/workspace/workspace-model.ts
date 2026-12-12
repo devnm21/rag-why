@@ -358,6 +358,9 @@ export function displayMessageForError(code: string, serverMessage: string): str
   if (code === "PDF_PASSWORD_PROTECTED") {
     return "This PDF is password-protected. Choose an unlocked copy.";
   }
+  if (code === "UNCHANGED_CONTENT") {
+    return "This file is identical to the current active version.";
+  }
   return serverMessage;
 }
 
