@@ -102,6 +102,9 @@ for (const env of environments) {
   if (props.appLogsConfiguration?.destination !== 'none') {
     fail('managed environment logs destination must be none');
   }
+  if (props.ingressConfiguration !== undefined) {
+    fail('managed environment must use default ingress');
+  }
   if (props.zoneRedundant !== false) fail('managed environment zoneRedundant must be false');
 }
 

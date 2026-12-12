@@ -72,7 +72,7 @@ Inside the compose network, `DATABASE_URL` uses hostname **`postgres`**. Blob/qu
 - `NODE_ENV=production` on API-family services — auth env must be supplied by compose (no dev Zod defaults).
 - Local-only compose values: `BETTER_AUTH_SECRET` (dev fallback string). `BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL` default to `http://localhost:3000` and follow `PUBLIC_APP_URL` when the published web port is not 3000, so Origin checks match the browser origin.
 - Process user: `node`. Upload scratch uses `TMPDIR=/tmp/rag-scratch` in the writable API container filesystem, owned by uid 1000.
-- Linux `@napi-rs/canvas` native binary plus `pdfjs-dist` `standard_fonts` via production `node_modules`. Debian runtime libs for canvas validated with `ldd` at image build.
+- Linux `@napi-rs/canvas` native binary plus `pdfjs-dist` `standard_fonts` via production `node_modules`. The API image build renders a PNG with the canvas binding Node loads.
 - No `.env` or secrets baked into image layers.
 
 ### Worker behavior on this branch

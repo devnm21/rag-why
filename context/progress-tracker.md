@@ -93,6 +93,7 @@ Update this file after every meaningful implementation change.
 ## Caught AI Mistakes
 
 - **Linux amd64 canvas build**: The Dockerfile passed the first canvas binary found to `ldd`. On amd64 it found the optional musl build in a glibc image, which failed the check. The image build now creates a PNG with the binding that Node actually loads.
+- **Consumption ingress**: The earlier ACA template set a 30-minute idle timeout through the premium ingress configuration. The deployment now uses default ingress on Consumption.
 - **Unit 04 duplicate-at-cap test**: The first quota regression sent both cap-filling messages to one conversation. The second send was `ATTEMPT_IN_PROGRESS`, so the counter never reached the cap, and a replay could still pass even if quota ran before the duplicate check. The test now fills the cap across two conversations, then replays the first key and expects `200` duplicate with the counter unchanged.
 - **Unit 04 quota integration**: An older admission could reset a counter another transaction had advanced across the hour boundary. The upsert now advances windows only forward. The public Next.js conversation proxy now forwards `Retry-After`, which it previously dropped from the API's 429 response.
 

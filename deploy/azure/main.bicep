@@ -264,10 +264,6 @@ resource managedEnvironment 'Microsoft.App/managedEnvironments@2026-07-01' = if 
         workloadProfileType: 'Consumption'
       }
     ]
-    ingressConfiguration: {
-      workloadProfileName: 'Consumption'
-      requestIdleTimeout: 30
-    }
   }
   dependsOn: createNetwork ? [vnet] : []
 }

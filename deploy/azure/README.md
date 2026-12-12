@@ -12,7 +12,7 @@ On the **create** path (`existingManagedEnvironmentId` and `existingPostgresReso
 - Private DNS zone `<namePrefix>.private.postgres.database.azure.com` linked to the VNet
 - PostgreSQL Flexible Server **16**, Burstable **Standard_B1ms**, **32 GB** storage (auto-grow off), **7-day** backup, HA disabled, private access, `azure.extensions=vector`, `require_secure_transport=ON`, database `rag_why`
 - User-assigned managed identity plus **AcrPull** (existing registry) and **Storage Queue Data Contributor** (existing storage account, scaler only)
-- External **Workload profiles** Container Apps environment (Consumption only), logs destination **none**, idle request timeout **30** minutes
+- External **Workload profiles** Container Apps environment (Consumption only) with default ingress and logs destination **none**
 - Manual **migration job** (same digest-pinned API image as runtime; does not auto-run on deploy)
 - When `includeApps=true`: API (internal ingress), web (external HTTPS), ingest and blob-delete workers (no ingress, KEDA **azure-queue** with managed identity)
 
@@ -74,7 +74,7 @@ NAT, premium ingress tiers, Log Analytics, Key Vault, new storage, and new OpenA
 - Reusing an environment requires an external **Consumption** workload-profiles environment in **Central US** and an `existingPostgresResourceId`. The private server is created together with a new ACA network.
 - Reusing Postgres: **v16**, private access, `vector` allowlisted, `require_secure_transport=ON`, database `rag_why`, DNS linked to the ACA VNet (no peering created here). Pass its resource id and a `databaseUrl` that already uses `sslmode=verify-full`.
 - Postgres admin login must not be reserved (`azure_superuser`, `azure_pg_admin`, `admin`, `root`, `public`) — not enforceable in Bicep; validate manually
-- Ingress **request** timeout remains the platform default (**240s**); environment **idle** timeout is **30** minutes
+- Default ingress uses a **240-second** request timeout. Chat attempts use the application's shorter deadline. [Azure ingress configuration](https://learn.microsoft.com/en-us/azure/container-apps/ingress-environment-configuration)
 
 ## Local checks (no Azure deploy)
 
