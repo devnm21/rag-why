@@ -116,4 +116,4 @@ Both images were rebuilt from a Git archive of `a756851`. Through the public ori
 
 The Bicep package in `deploy/azure/` deploys the private network, Postgres, Container Apps environment, and migration job first. After the migration succeeds, it creates the public web app, private API and independently scaled workers. The operator supplies digest-pinned images and the existing storage and AI resources. See [the runbook](../../deploy/azure/README.md) for exact inputs and verification.
 
-The subscription's East US 2 PostgreSQL capability response lists no server editions and reports that provisioning is restricted. Central US lists the planned Burstable SKU and Container Apps Consumption. The regional decision is pending. The packages have passed local Bicep checks and no additional Azure resources have been provisioned.
+The subscription restricts Flexible Server in East US 2. The approved deployment uses Central US for Container Apps and PostgreSQL and the existing East US 2 AI and storage accounts. Central US lists the planned Burstable SKU and Container Apps Consumption.

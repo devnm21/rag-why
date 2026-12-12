@@ -55,6 +55,8 @@
 
 ## Azure Deployment
 
+Container Apps and PostgreSQL run in Central US. The existing Azure OpenAI and Storage resources remain in East US 2.
+
 The deployment package under `deploy/azure` uses a public HTTPS web app and a private API app on Container Apps Consumption. The API stays running to recover pending dispatches. The two queue workers scale independently from zero. PostgreSQL 16 runs on a private subnet with the `vector` extension allowlisted. The package starts a compiled migration job and waits for it to succeed before rolling out the apps.
 
 ## Auth and Access Model

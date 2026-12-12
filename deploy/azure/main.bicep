@@ -1,6 +1,6 @@
 targetScope = 'resourceGroup'
 
-@allowed(['eastus2'])
+@allowed(['centralus'])
 param location string
 
 param namePrefix string

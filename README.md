@@ -76,7 +76,7 @@ For custom local Postgres credentials that require URL encoding, set a matching 
 
 The [Azure runbook](deploy/azure/README.md) covers building and publishing the two images, preparing the deployment inputs, and running the migration job before revealing the web app.
 
-The cloud release is pending. The current subscription blocks PostgreSQL Flexible Server provisioning in East US 2. Local Docker and the [deployment package checks](context/specs/08-deploy-and-submission.md) are available now.
+The cloud deployment targets Central US for Container Apps and PostgreSQL. It uses the existing East US 2 AI and storage accounts. See the [deployment specification](context/specs/08-deploy-and-submission.md) for verification.
 
 ## Demo walkthrough
 

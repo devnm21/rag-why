@@ -1,6 +1,6 @@
 # Azure deployment package (`deploy/azure`)
 
-**Status:** This folder is a reproducible infrastructure template and runbook only. **Nothing here has been deployed** from this worktree, and there is **no live application URL**.
+Container Apps and PostgreSQL run in Central US. The existing Azure OpenAI and storage accounts remain in East US 2.
 
 Local development remains **`docker compose up --build`** at the repo root.
 
@@ -68,10 +68,10 @@ NAT, premium ingress tiers, Log Analytics, Key Vault, new storage, and new OpenA
 ## Prerequisites and blockers
 
 - **Contributor** on the deployment resource group, plus permission to create role assignments on the existing ACR and storage account (their own scopes)
-- Region **`eastus2` only** (`location` parameter)
+- Region **`centralus`** for the application and PostgreSQL (`location` parameter)
 - Digest-pinned images in ACR; web built with the exact `API_INTERNAL_URL`. A subscription without a registry needs an ACR before image publishing.
 - Storage firewall must already allow the operator and the ACA subnet (template does not change firewall)
-- Reusing an environment: must be **external**, workload-profiles **Consumption**, **eastus2**; template **does not modify** an existing environment. `deploy.sh` also requires `existingPostgresResourceId`, because a private server is created only together with the new ACA network.
+- Reusing an environment requires an external **Consumption** workload-profiles environment in **Central US** and an `existingPostgresResourceId`. The private server is created together with a new ACA network.
 - Reusing Postgres: **v16**, private access, `vector` allowlisted, `require_secure_transport=ON`, database `rag_why`, DNS linked to the ACA VNet (no peering created here). Pass its resource id and a `databaseUrl` that already uses `sslmode=verify-full`.
 - Postgres admin login must not be reserved (`azure_superuser`, `azure_pg_admin`, `admin`, `root`, `public`) — not enforceable in Bicep; validate manually
 - Ingress **request** timeout remains the platform default (**240s**); environment **idle** timeout is **30** minutes

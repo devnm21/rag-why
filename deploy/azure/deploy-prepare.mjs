@@ -61,8 +61,8 @@ if (typeof openAiEndpoint !== 'string' || !openAiEndpoint.startsWith('https://')
   console.error('error: azureOpenAiEndpoint must be an https URL');
   process.exit(1);
 }
-if (param('location') !== 'eastus2') {
-  console.error('error: location must be eastus2');
+if (param('location') !== 'centralus') {
+  console.error('error: location must be centralus');
   process.exit(1);
 }
 const digestPin = /^[^@\s]+@sha256:[a-f0-9]{64}$/;

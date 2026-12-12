@@ -318,7 +318,7 @@ if (exampleText.toLowerCase().includes('accountkey=')) fail('example file must n
 if (exampleText.includes('Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq')) {
   fail('example file must not contain the Azurite account key');
 }
-if (exampleValue('location') !== 'eastus2') fail('example location must be eastus2');
+if (exampleValue('location') !== 'centralus') fail('example location must be centralus');
 if (exampleValue('includeApps') !== false) fail('example includeApps must be false');
 
 for (const param of ['apiImage', 'webImage']) {

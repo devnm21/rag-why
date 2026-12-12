@@ -13,7 +13,7 @@ Update this file after every meaningful implementation change.
 
 ## Current Goal
 
-- Resolve Azure regional access and verify the hosted release.
+- Deploy the approved Central US stack and verify the hosted release.
 
 ## Completed
 
@@ -63,17 +63,18 @@ Update this file after every meaningful implementation change.
 - **Unit 07 inspector navigation and browser acceptance**: Escape and Back close the inspector and restore focus, scroll, and the draft. Forward revalidates the citation against authorized detail. The PDF browser run verified scroll restoration at 123px. On the integrated build, a delayed Forward response could not reopen the inspector after Back, and Forward after sign-out redirected to sign-in. The signed-in upload → ready → scope → ask → inspect → return flow passed at 1440px, 900px, and 320px in both themes with no page runtime errors. Mobile used 200% text with no horizontal overflow. Final local typecheck, 408 tests, production build, fixture-based eval, and Azure Bicep checks passed.
 
 ## In Progress
-- **Unit 08** — Local Docker packaging and the Azure Bicep package are integrated. `bash deploy/azure/check.sh` passes build, lint, and policy checks. Live deployment is blocked by the subscription's East US 2 PostgreSQL Flexible Server provisioning restriction.
+- **Unit 08** — Local Docker packaging and the Azure Bicep package are integrated. `bash deploy/azure/check.sh` passes build, lint, and policy checks. The Central US deployment is in progress. Azure OpenAI and storage stay in East US 2.
 
 ## Next Up
 
-- After regional access or an approved region change, publish images, run the migration job, and verify the hosted app with the Azure model deployments.
+- Publish images, run the migration job, and verify the hosted app with the Azure model deployments.
 
 ## Open Questions
 
-- **Azure application and database region:** Azure reports an offer restriction and no PostgreSQL server editions in East US 2 for this subscription. Read-only checks list Burstable `Standard_B1ms` and Container Apps Consumption in Central US. The project awaits a region decision. No additional Azure resources have been provisioned.
 
 ## Locked Infrastructure & Architecture Decisions
+
+- **Azure regions**: Central US for Container Apps, PostgreSQL, and the registry. The existing East US 2 accounts supply Azure OpenAI, Blob Storage, and Queue Storage.
 
 - **Target Cloud**: 100% Azure (`Azure Container Apps` for `apps/web`, `apps/api`, and KEDA `azure-queue` `minReplicas: 0` serverless `worker`; `Azure Database for PostgreSQL Flexible Server` with `vector` extension; `Azure Blob Storage` + `Azure Storage Queues`; and `Azure OpenAI` `gpt-4o`, `gpt-4.1-mini`, `text-embedding-3-small`) in `rg-rag-why` on `pydev21@gmail.com` (`AZURE_CONFIG_DIR=~/.azure-personal`).
 - **Auth**: Self-hosted `Better Auth` (Express 5 `toNodeHandler` + Drizzle PostgreSQL adapter + headless React client) — zero external Clerk/Auth0 keys needed for `docker compose up`.
