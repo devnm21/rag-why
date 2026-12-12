@@ -1,5 +1,5 @@
 import type { EvidenceCandidate, EvidenceFallbackReason } from "./evidence-gate.js";
-import { boundedIncludes, collapseWhitespace, eligibleMarkersInBlock } from "./markers.js";
+import { boundedIncludes, collapseWhitespace, eligibleMarkersInBlock, stripMarkdownDecoration } from "./markers.js";
 import {
   parsePipeTable,
   resolveSourceTable,
@@ -55,7 +55,7 @@ export function proseClaimFails(
   marker: number,
   candidate: EvidenceCandidate,
 ): EvidenceFallbackReason | null {
-  const claim = collapseWhitespace(block.replaceAll(`[${marker}]`, " ")).replace(/\s+([.!?])$/, "$1");
+  const claim = collapseWhitespace(stripMarkdownDecoration(block).replaceAll(`[${marker}]`, " ")).replace(/\s+([.!?])$/, "$1");
   const tokens = claim.split(" ").filter(Boolean);
   let first = -1;
   let last = -1;

@@ -21,7 +21,7 @@ import type { ChatModels } from "./chat-models.js";
 import { generationBudgetMs } from "./chat-sse.js";
 import type { SseWriter } from "./chat-sse.js";
 import type { EvidenceCandidate, ReleasedAnswer } from "./evidence-gate.js";
-import { STANDARD_ABSTENTION_MARKDOWN, releaseAnswerDraft } from "./evidence-gate.js";
+import { STANDARD_ABSTENTION_MARKDOWN, releaseAnswerDraft, releaseExtractiveAnswer } from "./evidence-gate.js";
 import { renderEvidencePrompt } from "./evidence-prompt.js";
 import { priorUserQuestionsForCondense, searchQueryFromRewrite } from "./query-condense.js";
 import { rankRetrievalCandidates } from "./rank.js";
@@ -268,11 +268,12 @@ async function draftAnswer(
     attemptId: input.attemptId,
     conversationId: input.conversationId,
   });
+  const evidenceBlock = renderEvidencePrompt(evidence);
   let draft: string;
   try {
     draft = await input.models.answerWithEvidence({
       question: input.question,
-      evidenceBlock: renderEvidencePrompt(evidence),
+      evidenceBlock,
       signal,
     });
   } catch {
@@ -287,11 +288,25 @@ async function draftAnswer(
     conversationId: input.conversationId,
   });
   const released = releaseAnswerDraft(draft, evidence, { headerSources });
-  return {
-    status: released.status,
-    markdown: released.markdown,
-    citations: released.citations,
-  };
+  if (
+    released.fallbackReason !== "uncited_claim" &&
+    released.fallbackReason !== "unsupported_claim" &&
+    released.fallbackReason !== "wrong_number" &&
+    released.fallbackReason !== "malformed_status"
+  ) {
+    return released;
+  }
+  try {
+    const reply = await input.models.answerWithEvidence({
+      question: input.question,
+      evidenceBlock,
+      mode: "extractive",
+      signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
+    });
+    return signal.aborted ? null : releaseExtractiveAnswer(reply, evidence);
+  } catch {
+    return signal.aborted ? null : released;
+  }
 }
 
 async function loadEvidencePool(

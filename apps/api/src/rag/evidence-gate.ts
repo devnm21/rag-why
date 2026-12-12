@@ -4,6 +4,7 @@ import {
   type CitationSnapshot,
   type SourceLocation,
 } from "@rag/shared";
+import { z } from "zod";
 import {
   isPipeTableBlock,
   parsePipeTable,
@@ -18,6 +19,7 @@ import {
   collapseWhitespace,
   eligibleMarkersInBlock,
   scanBracketNumberTokens,
+  stripMarkdownDecoration,
 } from "./markers.js";
 
 export const STANDARD_ABSTENTION_MARKDOWN =
@@ -149,8 +151,59 @@ function splitAnswerBodyIntoBlocks(body: string): string[] {
   return blocks;
 }
 
-function toCitation(candidate: EvidenceCandidate): CitationSnapshot {
-  return CitationSnapshotSchema.parse({
+/** Words allowed in a sentence that only introduces the list that follows. */
+const LEAD_IN_MAX_WORDS = 14;
+
+/**
+ * True for a short, unbulleted sentence that only announces following items
+ * ("The three areas are:"). It must end in a colon, carry no digits, and stay
+ * short, so it cannot smuggle in an uncited factual claim.
+ */
+function isLeadInBlock(block: string): boolean {
+  const text = stripMarkdownDecoration(block).trim();
+  if (text.length === 0) {
+    return true;
+  }
+  if (!text.endsWith(":")) {
+    return false;
+  }
+  if (/\d/.test(text)) {
+    return false;
+  }
+  return text.split(/\s+/).filter(Boolean).length <= LEAD_IN_MAX_WORDS;
+}
+
+/**
+ * Splits a list block into one segment per cited line, so each item is
+ * validated against its own source. Several items may legitimately cite the
+ * same source. Returns null unless every cited line carries exactly one marker
+ * and at least one line is cited.
+ */
+function segmentsByMarker(block: string): string[] | null {
+  const segments: string[] = [];
+  for (const line of block.split("\n")) {
+    const markers = eligibleMarkersInBlock(line);
+    if (markers.length === 0) {
+      // Continuation of the previous item rather than a new claim.
+      if (segments.length > 0) {
+        segments[segments.length - 1] = `${segments[segments.length - 1] ?? ""} ${line}`;
+        continue;
+      }
+      // A lead-in line inside the list, before any cited item.
+      if (isLeadInBlock(line)) {
+        continue;
+      }
+      return null;
+    }
+    if (markers.length > 1) {
+      return null;
+    }
+    segments.push(line);
+  }
+  return segments.length > 0 ? segments : null;
+}
+
+function toCitation(candidate: EvidenceCandidate): CitationSnapshot {  return CitationSnapshotSchema.parse({
     sourceDeleted: false,
     marker: candidate.marker,
     documentId: candidate.documentId,
@@ -240,24 +293,61 @@ function releaseAnswered(
 ): ReleasedAnswer {
   const kept: string[] = [];
   const used = new Set<number>();
-  for (const block of splitAnswerBodyIntoBlocks(body)) {
-    const markers = eligibleMarkersInBlock(block);
-    if (markers.length !== 1) {
-      return abstain(markers.length === 0 ? "uncited_claim" : "unsupported_claim");
-    }
-    const marker = markers[0] ?? 0;
+
+  const validateProse = (segment: string, marker: number): EvidenceFallbackReason | null => {
     const candidate = byMarker.get(marker);
     if (!candidate) {
-      return abstain("unsupported_marker");
+      return "unsupported_marker";
     }
-    const fail = isPipeTableBlock(block)
-      ? tableBlockFails(block, byMarker, headerSources)
-      : proseClaimFails(block, marker, candidate);
-    if (fail) {
-      return abstain(fail);
+    return proseClaimFails(segment, marker, candidate);
+  };
+
+  for (const block of splitAnswerBodyIntoBlocks(body)) {
+    // A table validates row by row, so several markers in one table are expected.
+    if (isPipeTableBlock(block)) {
+      const fail = tableBlockFails(block, byMarker, headerSources);
+      if (fail) {
+        return abstain(fail);
+      }
+      for (const marker of eligibleMarkersInBlock(block)) {
+        used.add(marker);
+      }
+      kept.push(block);
+      continue;
+    }
+
+    const markers = eligibleMarkersInBlock(block);
+    if (markers.length === 0) {
+      // A short lead-in ("The three areas are:") states no fact; drop it.
+      if (isLeadInBlock(block)) {
+        continue;
+      }
+      return abstain("uncited_claim");
+    }
+    if (markers.length === 1) {
+      const marker = markers[0] ?? 0;
+      const fail = validateProse(block, marker);
+      if (fail) {
+        return abstain(fail);
+      }
+      kept.push(block);
+      used.add(marker);
+      continue;
+    }
+    // A list where each item cites its own source: validate per item.
+    const segments = segmentsByMarker(block);
+    if (!segments) {
+      return abstain("unsupported_claim");
+    }
+    for (const segment of segments) {
+      const marker = eligibleMarkersInBlock(segment)[0] ?? 0;
+      const fail = validateProse(segment, marker);
+      if (fail) {
+        return abstain(fail);
+      }
+      used.add(marker);
     }
     kept.push(block);
-    used.add(marker);
   }
   if (!kept.length) {
     return abstain("uncited_claim");
@@ -280,6 +370,52 @@ function releaseAnswered(
 export type ReleaseAnswerOptions = {
   headerSources?: readonly EvidenceHeaderSource[];
 };
+
+const ExtractiveAnswerSchema = z
+  .object({
+    passages: z
+      .array(
+        z
+          .object({
+            marker: z.number().int().min(1).max(8),
+            text: z.string().trim().min(1).max(10_000),
+          })
+          .strict(),
+      )
+      .max(8),
+  })
+  .strict();
+
+/** Tolerates a model wrapping its JSON in a ```json fence. */
+function stripJsonFence(reply: string): string {
+  const trimmed = reply.trim();
+  const fenced = /^```(?:json)?\s*\n([\s\S]*?)\n?```$/i.exec(trimmed);
+  return fenced?.[1]?.trim() ?? trimmed;
+}
+
+export function releaseExtractiveAnswer(reply: string, candidates: readonly EvidenceCandidate[]): ReleasedAnswer {
+  let data: unknown;
+  try {
+    data = JSON.parse(stripJsonFence(reply));
+  } catch {
+    return abstain("unsupported_claim");
+  }
+  const parsed = ExtractiveAnswerSchema.safeParse(data);
+  if (!parsed.success || parsed.data.passages.length === 0) {
+    return abstain("unsupported_claim");
+  }
+  const byMarker = new Map(candidates.map((candidate) => [candidate.marker, candidate]));
+  const paragraphs: string[] = [];
+  for (const { marker, text } of parsed.data.passages) {
+    const candidate = byMarker.get(marker);
+    const span = collapseWhitespace(stripMarkdownDecoration(text));
+    if (!candidate || !boundedIncludes(collapseWhitespace(candidate.sourceExcerpt), span)) {
+      return abstain("unsupported_claim");
+    }
+    paragraphs.push(`${span} [${marker}]`);
+  }
+  return releaseAnswerDraft(`STATUS: ANSWERED\n\n${paragraphs.join("\n\n")}`, candidates);
+}
 
 export function releaseAnswerDraft(
   draft: string,

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   STANDARD_ABSTENTION_MARKDOWN,
   releaseAnswerDraft,
+  releaseExtractiveAnswer,
   type EvidenceCandidate,
 } from "./evidence-gate.js";
 
@@ -138,8 +139,77 @@ describe("releaseAnswerDraft", () => {
     expect(out.fallbackReason).toBe("abstained_with_markers");
   });
 
-  it("releases conflict_flagged for two-row Issue/Value table", () => {
-    const left = cand(1, "Cap is 10% for refunds.");
+  it("releases a list where each item cites the same source", () => {
+    const excerpt =
+      "Confidentiality prevents disclosure to unauthorized parties. Integrity keeps information accurate and complete. Availability keeps information accessible when needed.";
+    const draft = [
+      "STATUS: ANSWERED",
+      "",
+      "The three aspects are:",
+      "",
+      "1. **Confidentiality** prevents disclosure to unauthorized parties [1]",
+      "2. **Integrity** keeps information accurate and complete [1]",
+      "3. **Availability** keeps information accessible when needed [1]",
+    ].join("\n");
+    const out = releaseAnswerDraft(draft, [cand(1, excerpt)]);
+    expect(out.status).toBe("answered");
+    expect(out.citations).toHaveLength(1);
+  });
+
+  it("rejects a list whose item invents words", () => {
+    const excerpt = "Confidentiality prevents disclosure to unauthorized parties.";
+    const draft = [
+      "STATUS: ANSWERED",
+      "",
+      "1. **Confidentiality** prevents disclosure to all external auditors [1]",
+    ].join("\n");
+    expect(releaseAnswerDraft(draft, [cand(1, excerpt)]).status).toBe("abstained");
+  });
+
+  it("drops a colon lead-in that states no fact", () => {
+    const excerpt = "Refund requests must be submitted within 30 calendar days.";
+    const draft = `STATUS: ANSWERED\n\nHere is what the policy says:\n\nRefund requests must be submitted within 30 calendar days [1]`;
+    const out = releaseAnswerDraft(draft, [cand(1, excerpt)]);
+    expect(out.status).toBe("answered");
+    expect(out.markdown).not.toContain("Here is what");
+  });
+
+  it("still rejects an uncited claim that does not end in a colon", () => {
+    const out = releaseAnswerDraft(
+      `STATUS: ANSWERED\n\nThis is an invented summary of the policy.\n\nLiability cap 500 USD [1]`,
+      [cand(1, "Liability cap 500 USD.")],
+    );
+    expect(out.fallbackReason).toBe("uncited_claim");
+  });
+
+  it("accepts bold emphasis around an exact quote but not invented words", () => {
+    const excerpt = "Liability cap 500 USD.";
+    expect(
+      releaseAnswerDraft(`STATUS: ANSWERED\n\n**Liability cap 500 USD** [1]`, [cand(1, excerpt)]).status,
+    ).toBe("answered");
+    expect(
+      releaseAnswerDraft(`STATUS: ANSWERED\n\n**Liability cap 900 USD** [1]`, [cand(1, excerpt)])
+        .fallbackReason,
+    ).toBe("wrong_number");
+  });
+
+  it("releases a multi-row table citing several sources", () => {
+    const left = cand(1, "| Fee | Rate |\n| --- | --- |\n| Service | 12 kg |");
+    const right = cand(2, "| Fee | Rate |\n| --- | --- |\n| Support | 4 kg |", { chunkId: "chunk-2" });
+    const draft = [
+      "STATUS: ANSWERED",
+      "",
+      "| Fee | Rate |",
+      "| --- | --- |",
+      "| Service | 12 kg [1] |",
+      "| Support | 4 kg [2] |",
+    ].join("\n");
+    const out = releaseAnswerDraft(draft, [left, right]);
+    expect(out.status).toBe("answered");
+    expect(out.citations.map((c) => c.marker)).toEqual([1, 2]);
+  });
+
+  it("releases conflict_flagged for two-row Issue/Value table", () => {    const left = cand(1, "Cap is 10% for refunds.");
     const right = cand(2, "Cap is 20% for refunds.", {
       chunkId: "chunk-2",
       filename: "refund.pdf",
@@ -234,5 +304,36 @@ describe("releaseAnswerDraft", () => {
       ],
     );
     expect(prefix.fallbackReason).toBe("conflict_unpaired");
+  });
+});
+
+describe("releaseExtractiveAnswer", () => {
+  const excerpt = "Refund requests must be submitted within 30 calendar days.";
+  const candidates = [cand(1, excerpt)];
+
+  it("accepts an exact passage and emits a cited paragraph", () => {
+    const out = releaseExtractiveAnswer(
+      JSON.stringify({ passages: [{ marker: 1, text: excerpt }] }),
+      candidates,
+    );
+    expect(out.status).toBe("answered");
+    expect(out.markdown).toBe(`${excerpt} [1]`);
+    expect(out.citations).toHaveLength(1);
+  });
+
+  it("tolerates a ```json fence around the object", () => {
+    const reply = ["```json", JSON.stringify({ passages: [{ marker: 1, text: excerpt }] }), "```"].join("\n");
+    expect(releaseExtractiveAnswer(reply, candidates).status).toBe("answered");
+  });
+
+  it("abstains on invented words, unknown markers, empty passages, or prose", () => {
+    for (const reply of [
+      JSON.stringify({ passages: [{ marker: 1, text: `${excerpt} unless waived.` }] }),
+      JSON.stringify({ passages: [{ marker: 2, text: excerpt }] }),
+      JSON.stringify({ passages: [] }),
+      "not json at all",
+    ]) {
+      expect(releaseExtractiveAnswer(reply, candidates).status).toBe("abstained");
+    }
   });
 });

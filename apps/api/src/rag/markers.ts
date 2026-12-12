@@ -2,6 +2,22 @@ export function collapseWhitespace(text: string): string {
   return text.trim().replace(/\s+/g, " ");
 }
 
+/**
+ * Removes presentational Markdown a model wraps around an otherwise verbatim
+ * quote: ATX headings, blockquote markers, list bullets, numbered-list
+ * prefixes, and paired emphasis markers. Only decoration is removed, so the
+ * words that remain still have to occur in the source excerpt.
+ */
+export function stripMarkdownDecoration(text: string): string {
+  return text
+    .replace(/^[ \t]*(?:#{1,6}[ \t]+|>[ \t]?)/gm, "")
+    .replace(/^[ \t]*(?:[-*+][ \t]+|\d{1,3}[.)][ \t]+)/gm, "")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/(^|[\s(])__([^_]+)__(?=[\s).,;:!?]|$)/g, "$1$2")
+    .replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s).,;:!?]|$)/g, "$1$2")
+    .replace(/(^|[\s(])_([^_\s][^_]*?)_(?=[\s).,;:!?]|$)/g, "$1$2");
+}
+
 /** True when needle occurs without cutting an alphanumeric token. Empty needles never match. */
 export function boundedIncludes(haystack: string, needle: string): boolean {
   if (needle.length === 0) {
