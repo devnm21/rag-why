@@ -2,23 +2,21 @@
 
 import { useRouter } from "next/navigation";
 import { useId } from "react";
+import type { Theme } from "../../lib/theme";
+import { ThemeToggle } from "./ThemeToggle";
 
-interface SessionFailurePanelProps {
-  headingAs?: "h1" | "h2";
-}
-
-export function SessionFailurePanel({
-  headingAs = "h2",
-}: SessionFailurePanelProps) {
+export function SessionFailurePanel({ theme }: { theme: Theme }) {
   const router = useRouter();
   const headingId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
-  const Heading = headingAs;
 
   return (
     <section className="auth-card" aria-labelledby={headingId}>
-      <Heading id={headingId} className="text-2xl font-semibold">
-        We couldn&apos;t check your session
-      </Heading>
+      <div className="auth-card-header">
+        <h1 id={headingId} className="text-2xl font-semibold">
+          We couldn&apos;t check your session
+        </h1>
+        <ThemeToggle initialTheme={theme} />
+      </div>
       <div className="mt-6">
         <button
           type="button"

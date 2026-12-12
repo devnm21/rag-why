@@ -17,14 +17,14 @@ export default async function SignUpPage() {
   const theme = await getServerTheme();
   if (decision.kind === "session-failure") {
     return (
-      <AuthShell theme={theme}>
-        <SessionFailurePanel />
+      <AuthShell>
+        <SessionFailurePanel theme={theme} />
       </AuthShell>
     );
   }
   return (
-    <AuthShell theme={theme}>
-      <SignUpForm />
+    <AuthShell>
+      <SignUpForm theme={theme} />
     </AuthShell>
   );
 }

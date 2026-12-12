@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
 import { SessionFailurePanel } from "../../components/ui/SessionFailurePanel";
-import { ThemeToggle } from "../../components/ui/ThemeToggle";
 import { WorkspaceShell } from "../../components/workspace/WorkspaceShell";
 import { decideRoute } from "../../lib/auth/routing";
 import { getSessionProbe } from "../../lib/auth/session";
@@ -30,10 +29,7 @@ export default async function WorkspacePage({ searchParams }: WorkspacePageProps
     return (
       <main className="workspace-layout">
         <div className="workspace-shell">
-          <div className="workspace-toolbar">
-            <ThemeToggle initialTheme={theme} />
-          </div>
-          <SessionFailurePanel headingAs="h1" />
+          <SessionFailurePanel theme={theme} />
         </div>
       </main>
     );

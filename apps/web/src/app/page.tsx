@@ -15,8 +15,8 @@ export default async function HomePage() {
   }
   const theme = await getServerTheme();
   return (
-    <AuthShell theme={theme}>
-      <SessionFailurePanel />
+    <AuthShell>
+      <SessionFailurePanel theme={theme} />
     </AuthShell>
   );
 }

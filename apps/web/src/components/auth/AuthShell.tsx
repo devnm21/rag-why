@@ -1,13 +1,10 @@
 import type { ReactNode } from "react";
-import type { Theme } from "../../lib/theme";
-import { ThemeToggle } from "../ui/ThemeToggle";
 
 interface AuthShellProps {
-  theme: Theme;
   children: ReactNode;
 }
 
-export function AuthShell({ theme, children }: AuthShellProps) {
+export function AuthShell({ children }: AuthShellProps) {
   return (
     <main className="auth-layout">
       <section className="auth-editorial">
@@ -20,9 +17,6 @@ export function AuthShell({ theme, children }: AuthShellProps) {
         </p>
       </section>
       <section className="auth-form-column">
-        <div className="auth-form-toolbar">
-          <ThemeToggle initialTheme={theme} />
-        </div>
         {children}
       </section>
     </main>

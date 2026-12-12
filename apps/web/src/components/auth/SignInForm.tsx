@@ -11,10 +11,12 @@ import {
   type AuthFormErrorState,
 } from "../../lib/auth/errors";
 import { validateSignInFields } from "../../lib/auth/validation";
+import type { Theme } from "../../lib/theme";
+import { ThemeToggle } from "../ui/ThemeToggle";
 import { ErrorSummary } from "./ErrorSummary";
 import { useErrorSummaryFocus } from "./useErrorSummaryFocus";
 
-export function SignInForm() {
+export function SignInForm({ theme }: { theme: Theme }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -63,9 +65,12 @@ export function SignInForm() {
 
   return (
     <section className="auth-card" aria-labelledby="sign-in-title">
-      <h1 id="sign-in-title" className="text-2xl font-semibold">
-        Sign in
-      </h1>
+      <div className="auth-card-header">
+        <h1 id="sign-in-title" className="text-2xl font-semibold">
+          Sign in
+        </h1>
+        <ThemeToggle initialTheme={theme} />
+      </div>
       {errorState ? (
         <div className="mt-5">
           <ErrorSummary errorState={errorState} summaryRef={summaryRef} />

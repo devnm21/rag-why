@@ -77,11 +77,12 @@ body {
 .auth-editorial { padding: 16px; background-color: var(--bg-subtle); min-width: 0; }
 .auth-editorial-heading { overflow-wrap: break-word; }
 .auth-form-column { display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: 16px; }
-.auth-form-toolbar { display: flex; justify-content: flex-end; width: 100%; margin-bottom: 16px; }
 .auth-card { width: 100%; max-width: 560px; margin-inline: auto; background-color: var(--bg-surface); border: 1px solid var(--border-default); border-radius: 0.75rem; padding: 24px; }
+.auth-card-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.auth-card-header h1 { min-width: 0; overflow-wrap: anywhere; }
+.auth-card-header .theme-toggle { flex: 0 0 40px; }
 .workspace-layout { min-height: 100dvh; padding: 16px; background-color: var(--bg-base); }
 .workspace-shell { width: 100%; max-width: 880px; margin-inline: auto; }
-.workspace-toolbar { display: flex; justify-content: flex-end; margin-bottom: 16px; }
 .workspace-card { width: 100%; max-width: 720px; margin-inline: auto; background-color: var(--bg-surface); border: 1px solid var(--border-default); border-radius: 0.75rem; padding: 24px; }
 
 @media (min-width: 900px) {
